@@ -10,13 +10,29 @@ export const ATTACKS = {
   air: { startup: 0.05, active: 0.16, recovery: 0.1, dmg: 8, range: 70, yLow: -30, yHigh: 80, kb: 200, stun: 0.32 },
   dive: { startup: 0.06, active: 0.9, recovery: 0.18, dmg: 11, range: 72, yLow: -40, yHigh: 70, kb: 300, stun: 0.45 },
   rush: { startup: 0.1, active: 0.28, recovery: 0.3, dmg: 10, range: 70, yLow: 10, yHigh: 110, kb: 380, stun: 0.45, dash: 720 },
+  stomp: { startup: 0.32, active: 0.12, recovery: 0.35, dmg: 10, range: 150, yLow: 0, yHigh: 40, kb: 220, stun: 0.4, effect: 'stun', around: true },
+  pound: { startup: 0.22, active: 3, recovery: 0.45, dmg: 14, range: 100, yLow: -40, yHigh: 120, kb: 420, stun: 0.5 },
+  bellybump: { startup: 0.14, active: 0.3, recovery: 0.35, dmg: 12, range: 80, yLow: 10, yHigh: 140, kb: 560, stun: 0.5, dash: 640 },
+  defib: { startup: 0.16, active: 0.3, recovery: 0.35, dmg: 13, range: 75, yLow: 20, yHigh: 120, kb: 300, stun: 0.5, dash: 760, effect: 'stun' },
   super: { startup: 0.35, active: 0.22, recovery: 0.4, dmg: 25, range: 150, yLow: 0, yHigh: 160, kb: 600, stun: 0.9 },
   sillyality: { startup: 0.6, active: 0.6, recovery: 1.2, dmg: 999, range: 400, yLow: -50, yHigh: 300, kb: 1400, stun: 3 },
 };
 
 export const PROJECTILE = { speed: 620, dmg: 9, w: 46, h: 34, cooldown: 1.1 };
-export const SIGNATURES = {
-  jasper: { speed: 290, dmg: 10, w: 90, h: 120, life: 4, cooldown: 7, effect: 'dizzy', name: "JASPER'S MUSIC TASTE" },
+// Personal special moves of the opponents. range = distance at which the AI likes to use it.
+export const SPECIALS = {
+  jasper: { kind: 'wave', name: "JASPER'S MUSIC TASTE", proj: 'jasper', speed: 290, dmg: 10, w: 90, h: 120, life: 4, effect: 'dizzy', cd: 8, range: [200, 900] },
+  patryk: { kind: 'wave', name: 'PATRYK!', proj: 'patryk', speed: 540, dmg: 8, w: 110, h: 150, life: 2.5, effect: 'stun', cd: 9, range: [120, 700] },
+  stomp: { kind: 'melee', attack: 'stomp', name: 'BELLY STOMP', cd: 5, range: [0, 150] },
+  groundpound: { kind: 'groundpound', name: 'GROUND POUND', cd: 6, range: [120, 450] },
+  bellybump: { kind: 'melee', attack: 'bellybump', name: 'BELLY BUMP', cd: 4, range: [90, 320] },
+  popquiz: { kind: 'wave', name: 'POP QUIZ!', proj: 'quiz', speed: 360, dmg: 6, w: 70, h: 70, life: 3, effect: 'stun', cd: 7, range: [150, 900] },
+  marketcrash: { kind: 'skyfall', name: 'MARKET CRASH', proj: 'crash', dmg: 11, w: 50, h: 70, fall: 900, delay: 0.7, count: 3, spread: 90, stagger: 0.18, effect: null, cd: 8, range: [0, 900] },
+  monologue: { kind: 'wave', name: 'DRAMATIC MONOLOGUE', proj: 'monologue', speed: 190, dmg: 5, w: 150, h: 150, life: 4, effect: 'stun', cd: 9, range: [100, 700] },
+  defib: { kind: 'melee', attack: 'defib', name: 'CLEAR!', cd: 6, range: [80, 330] },
+  greywave: { kind: 'wave', name: "I CAN'T DO NATHAN", proj: 'greywave', speed: 300, dmg: 9, w: 80, h: 110, life: 3.5, effect: 'slow', cd: 8, range: [150, 900] },
+  voidpillar: { kind: 'skyfall', name: 'VOID PILLAR', proj: 'pillar', rise: true, dmg: 13, w: 70, h: 300, delay: 0.75, count: 1, spread: 0, stagger: 0, effect: 'stun', cd: 6, range: [0, 900] },
+  teleport: { kind: 'teleport', name: 'NOTHING IS BEHIND YOU', cd: 7, range: [220, 900] },
 };
 export const ASSIST_COOLDOWN = 9;
 const RUSH_COOLDOWN = 1.4;
@@ -51,8 +67,11 @@ export class Fighter {
     this.projCd = 0;
     this.rushCd = 0;
     this.assistCd = this.assistCd || 0;
-    this.sigCd = 2;
+    this.spCd = {};
     this.dizzy = 0;
+    this.stunned = 0;
+    this.stunImmune = 0;
+    this.slow = 0;
     this.t = 0; // time in current state, for animation
     this.anim = 0; // global anim clock
     this.locked = false; // scripted freeze (climax, intros)
@@ -74,6 +93,8 @@ export class Fighter {
     const a = this.attack;
     if (!a || a.phase !== 'active') return null;
     const d = ATTACKS[a.type];
+    if (a.type === 'pound' && this.vy > 0) return null;
+    if (d.around) return { x: this.x - d.range, y: this.y + d.yLow, w: d.range * 2, h: d.yHigh - d.yLow };
     const x0 = this.facing > 0 ? this.x + this.w * 0.2 : this.x - this.w * 0.2 - d.range;
     return { x: x0, y: this.y + d.yLow, w: d.range, h: d.yHigh - d.yLow };
   }
@@ -91,7 +112,10 @@ export class Fighter {
     this.rushCd = Math.max(0, this.rushCd - dt);
     this.flash = Math.max(0, this.flash - dt);
     this.assistCd = Math.max(0, this.assistCd - dt);
-    this.sigCd = Math.max(0, this.sigCd - dt);
+    for (const k in this.spCd) this.spCd[k] = Math.max(0, this.spCd[k] - dt);
+    this.stunned = Math.max(0, this.stunned - dt);
+    this.stunImmune = Math.max(0, this.stunImmune - dt);
+    this.slow = Math.max(0, this.slow - dt);
     if (this.dizzy > 0) {
       this.dizzy = Math.max(0, this.dizzy - dt);
       b = { ...b, left: b.right, right: b.left };
@@ -119,8 +143,15 @@ export class Fighter {
     }
 
     if (this.attack) {
-      this.updateAttack(dt);
-      this.applyPhysics(dt, this.attack && this.attack.type !== 'rush');
+      this.updateAttack(dt, world);
+      this.applyPhysics(dt, !(this.attack && ATTACKS[this.attack.type].dash));
+      if (this.pendingQuake && world) {
+        this.pendingQuake = false;
+        for (const d of [-1, 1]) {
+          world.projectiles.push({ owner: this, kind: 'shock', effect: 'stun', heavy: true, ground: true, x: this.x + d * 50, y: 18, vx: d * 520, w: 60, h: 36, dmg: 9, life: 1.4, t: 0 });
+        }
+        world.events.push({ type: 'quake', who: this });
+      }
       return;
     }
 
@@ -128,23 +159,10 @@ export class Fighter {
     if (foe) this.facing = foe.x >= this.x ? 1 : -1;
     const P = b.pressed || {};
     const forward = this.facing > 0 ? b.right : b.left;
+    if (b.useSpecial && this.useSpecial(b.useSpecial, foe, world)) return;
 
     if (P.special) {
       if (this.meter >= 100 && b.heavy) { this.meter = 0; this.startAttack('super'); return; }
-      const sig = SIGNATURES[this.cfg.signature];
-      if (sig && b.down && this.sigCd <= 0 && world) {
-        this.sigCd = sig.cooldown;
-        world.projectiles.push({
-          owner: this, kind: this.cfg.signature, effect: sig.effect, heavy: true,
-          x: this.x + this.facing * (this.w * 0.7), y: this.y + this.h * 0.5,
-          vx: this.facing * sig.speed, w: sig.w, h: sig.h, dmg: sig.dmg, life: sig.life, t: 0,
-        });
-        world.events.push({ type: 'signature', who: this, name: sig.name });
-        this.startAttack('light');
-        this.attack.hasHit = true;
-        this.attack.cast = true;
-        return;
-      }
       if (forward && this.rushCd <= 0 && this.onGround) { this.startAttack('rush'); return; }
       if (this.projCd <= 0 && world) {
         this.projCd = PROJECTILE.cooldown;
@@ -179,16 +197,72 @@ export class Fighter {
     }
     const dir = (b.right ? 1 : 0) - (b.left ? 1 : 0);
     const backward = dir !== 0 && dir !== this.facing;
-    this.vx = dir * this.speed * (backward ? 0.75 : 1);
+    this.vx = dir * this.speed * (backward ? 0.75 : 1) * (this.slow > 0 ? 0.5 : 1);
     this.setState(dir ? 'walk' : 'idle');
     this.applyPhysics(dt, false);
+  }
+
+  useSpecial(id, foe, world) {
+    const sp = SPECIALS[id];
+    if (!sp || !world || !(this.cfg.specials || []).includes(id)) return false;
+    if ((this.spCd[id] || 0) > 0 || this.attack || !this.onGround) return false;
+    this.spCd[id] = sp.cd;
+    if (foe) this.facing = foe.x >= this.x ? 1 : -1;
+    world.events.push({ type: 'special', id, name: sp.name, who: this });
+    const cast = () => { this.startAttack('light'); this.attack.hasHit = true; this.attack.cast = true; };
+    switch (sp.kind) {
+      case 'wave':
+        world.projectiles.push({
+          owner: this, kind: sp.proj, effect: sp.effect, heavy: true,
+          x: this.x + this.facing * (this.w * 0.7), y: this.y + this.h * 0.5,
+          vx: this.facing * sp.speed, w: sp.w, h: sp.h, dmg: sp.dmg, life: sp.life, t: 0,
+        });
+        cast();
+        break;
+      case 'melee': this.startAttack(sp.attack); break;
+      case 'groundpound': this.startAttack('pound'); this.attack.targetX = foe ? foe.x : this.x; break;
+      case 'skyfall': {
+        const tx = foe ? foe.x : this.x;
+        for (let i = 0; i < sp.count; i++) {
+          const x = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, tx + (i - (sp.count - 1) / 2) * sp.spread));
+          const delay = sp.delay + i * sp.stagger;
+          world.projectiles.push({
+            owner: this, kind: sp.proj, effect: sp.effect, heavy: true, hazard: true,
+            x, y: sp.rise ? sp.h / 2 : 600, vx: 0, vy: sp.rise ? 0 : -sp.fall,
+            w: sp.w, h: sp.h, dmg: sp.dmg, life: delay + (sp.rise ? 0.5 : 1.2), delay, t: 0,
+          });
+        }
+        cast();
+        break;
+      }
+      case 'teleport': {
+        if (foe) {
+          const side = -(foe.facing || 1);
+          this.x = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, foe.x + side * 90));
+          this.facing = foe.x >= this.x ? 1 : -1;
+        }
+        world.events.push({ type: 'teleport', who: this });
+        this.startAttack('heavy');
+        break;
+      }
+      default: break;
+    }
+    return true;
   }
 
   updateAttack(dt) {
     const a = this.attack;
     const d = ATTACKS[a.type];
     a.t += dt;
-    if (a.type === 'rush' && a.phase !== 'recovery') this.vx = this.facing * d.dash;
+    if (d.dash && a.phase !== 'recovery') this.vx = this.facing * d.dash;
+    if (a.type === 'pound') {
+      if (a.phase === 'startup') this.vx = 0;
+      if (a.phase === 'active') {
+        if (!a.launched) { a.launched = true; this.vy = 1050; this.vx = Math.max(-520, Math.min(520, ((a.targetX ?? this.x) - this.x) * 1.1)); }
+        else if (this.vy < 0) this.vy = Math.min(this.vy, -1100);
+        if (a.t + dt >= d.active) a.t = 0;
+      }
+    }
     if (a.type === 'dive') {
       if (a.phase === 'startup') { this.vy = Math.max(this.vy, 80); }
       else if (a.phase === 'active') { this.vy = -950; this.vx = this.facing * 380; }
@@ -211,6 +285,7 @@ export class Fighter {
         if (this.state === 'jump') this.setState('idle');
         if (this.attack && this.attack.type === 'air') { this.attack = null; this.setState('idle'); }
         if (this.attack && this.attack.type === 'dive') { this.attack.phase = 'recovery'; this.attack.t = 0; this.vx = 0; this.landed = 0.2; }
+        if (this.attack && this.attack.type === 'pound' && this.attack.launched && this.attack.phase === 'active') { this.attack.phase = 'recovery'; this.attack.t = 0; this.vx = 0; this.pendingQuake = true; }
       }
     }
     if (friction && this.onGround) this.vx *= Math.pow(0.0008, dt);

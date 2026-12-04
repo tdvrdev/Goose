@@ -180,6 +180,60 @@ export function sfx(name) {
       break;
     }
     case 'mash': osc('square', 500 + Math.random() * 300, t, 0.04, 0.12, sfxGain); break;
+    case 'patryk': {
+      // A loud, cracking kid's shout: "PA-TRYK!" from a sawtooth voice through vowel formants.
+      const syll = (start, dur, f0a, f0b, formants, peak) => {
+        const o = ctx.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f0a, start); o.frequency.linearRampToValueAtTime(f0b, start + dur);
+        const vib = ctx.createOscillator(); const vg = ctx.createGain(); vib.frequency.value = 9; vg.gain.value = 18; vib.connect(vg); vg.connect(o.frequency);
+        const g = ctx.createGain(); env(g, start, 0.015, peak, dur);
+        for (const [fr, q, amp] of formants) {
+          const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = q;
+          const a = ctx.createGain(); a.gain.value = amp; o.connect(f); f.connect(a); a.connect(g);
+        }
+        g.connect(sfxGain); o.start(start); vib.start(start); o.stop(start + dur + 0.05); vib.stop(start + dur + 0.05);
+      };
+      noise(t, 0.03, 0.5, sfxGain, 0, 1500);                       // P
+      syll(t + 0.02, 0.2, 520, 600, [[850, 6, 1.6], [1250, 8, 1.1], [2800, 10, 0.4]], 0.7);  // "a"
+      noise(t + 0.24, 0.04, 0.5, sfxGain, 3500);                    // t
+      syll(t + 0.28, 0.5, 680, 470, [[380, 6, 1.5], [2100, 9, 1.2], [3000, 10, 0.5]], 0.75); // "ryy"
+      noise(t + 0.8, 0.05, 0.6, sfxGain, 0, 2500);                  // k
+      break;
+    }
+    case 'quiz': [0, 7].forEach((n, i) => osc('square', NOTE(76 + n), t + i * 0.1, 0.1, 0.15, sfxGain)); break;
+    case 'crash': osc('sawtooth', 900, t, 0.7, 0.2, sfxGain, 120); break;
+    case 'zap': osc('square', 1400, t, 0.25, 0.2, sfxGain, 200); noise(t, 0.2, 0.3, sfxGain, 2000); break;
+    case 'drama': [0, 3, 7, 12].forEach((n, i) => osc('sawtooth', NOTE(48 + n), t + i * 0.05, 0.9, 0.08, sfxGain)); break;
+    case 'grunt': osc('sawtooth', 160, t, 0.25, 0.3, sfxGain, 90); break;
     default: break;
+  }
+}
+
+// Tries the device's own voice for a real shout; the synth version always plays as a backup layer.
+function shout(text, opts = {}) {
+  try {
+    if (muted || !('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.pitch = opts.pitch ?? 2; u.rate = opts.rate ?? 1.15; u.volume = 1;
+    if (opts.lang) {
+      const v = speechSynthesis.getVoices().find((vv) => vv.lang && vv.lang.startsWith(opts.lang));
+      if (v) { u.voice = v; u.lang = v.lang; }
+    }
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) { /* no voice available */ }
+}
+
+export function special(id) {
+  switch (id) {
+    case 'patryk': sfx('patryk'); shout('Patryk!', { pitch: 2, rate: 1.1, lang: 'pl' }); break;
+    case 'jasper': sfx('jasper'); break;
+    case 'stomp': case 'groundpound': case 'bellybump': sfx('grunt'); break;
+    case 'popquiz': sfx('quiz'); break;
+    case 'marketcrash': sfx('crash'); break;
+    case 'monologue': sfx('drama'); break;
+    case 'defib': sfx('zap'); shout('Clear!', { pitch: 0.8, rate: 1 }); break;
+    case 'greywave': sfx('nathan'); break;
+    case 'voidpillar': case 'teleport': sfx('whoosh'); break;
+    default: sfx('whoosh');
   }
 }

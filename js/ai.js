@@ -1,5 +1,6 @@
 // Simple, readable fighting AI. Picks an intent every `reaction` seconds.
 import { emptyButtons } from './input.js';
+import { SPECIALS } from './fighter.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -22,12 +23,13 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
     projectileRate: (profile.projectileRate || 0) * (silly ? 0.6 : 1),
     rushRate: (profile.rushRate || 0) * (silly ? 0.6 : 1),
     jumpRate: profile.jumpRate || 0,
-    signatureRate: (profile.signatureRate || 0) * (silly ? 0.6 : 1),
+    specials: (profile.specials || []).map((s) => ({ id: s.id, rate: s.rate * (silly ? 0.55 : 1) })),
   };
   let timer = 0;
   let intent = 'approach';
   let hold = 0;
   let blockDecidedFor = null;
+  let specialId = null;
 
   function decide(self, foe, dt, world) {
     const b = emptyButtons();
@@ -56,10 +58,15 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
     if (timer <= 0 && hold <= 0) {
       timer = p.reaction * (0.6 + rng() * 0.8);
       const r = rng();
+      const ready = p.specials.filter((s) => {
+        const sp = SPECIALS[s.id];
+        return sp && !((self.spCd || {})[s.id] > 0) && dist >= sp.range[0] && dist <= sp.range[1];
+      });
+      const pick = ready.find((s) => rng() < s.rate);
       if (self.meter >= 100 && dist < 160 && r < 0.5) intent = 'super';
+      else if (pick && self.onGround) { intent = 'special'; specialId = pick.id; }
       else if (dist > p.range + 30) {
-        if (p.signatureRate && rng() < p.signatureRate) intent = 'signature';
-        else if (rng() < p.projectileRate) intent = 'projectile';
+        if (rng() < p.projectileRate) intent = 'projectile';
         else if (dist < 330 && rng() < p.rushRate) intent = 'rush';
         else if (rng() < p.jumpRate * 0.3) intent = 'jumpin';
         else intent = r < 0.85 ? 'approach' : 'wait';
@@ -81,7 +88,7 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
         break;
       }
       case 'projectile': pressed.special = b.special = true; intent = 'wait'; break;
-      case 'signature': b.down = true; pressed.special = b.special = true; intent = 'wait'; break;
+      case 'special': b.useSpecial = specialId; intent = 'wait'; break;
       case 'rush': b[toward] = true; pressed.special = b.special = true; intent = 'wait'; break;
       case 'super': b.heavy = true; pressed.special = b.special = true; intent = 'wait'; break;
       case 'attack': {

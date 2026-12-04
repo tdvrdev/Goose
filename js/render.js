@@ -44,7 +44,7 @@ export function drawHUD(ctx, m, ghost, t, opts = {}) {
   // meters
   meter(ctx, 30, 500, p1.meter, t, false);
   meter(ctx, 730, 500, p2.meter, t, true);
-  if (p1.meter >= 100) outlined(ctx, opts.touch ? 'SUPER! hold SLAP + tap HONK' : 'SUPER READY! HEAVY + SPECIAL', 240, 492, 15, '#ffd166', INK, 'left', 4);
+  if (p1.meter >= 100) outlined(ctx, opts.touch ? 'SUPER! hold SLAP + tap HONK' : 'SUPER READY! HEAVY + SPECIAL', 32, 492, 14, '#ffd166', INK, 'left', 4);
 }
 
 function pip(ctx, x, y, on) {

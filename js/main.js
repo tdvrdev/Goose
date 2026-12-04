@@ -270,12 +270,28 @@ function startStage(index) {
 }
 
 // ---------- Fight ----------
+const SPECIAL_COLORS = {
+  jasper: '#33e0ff', patryk: '#ffd166', stomp: '#ff8c42', groundpound: '#ff8c42', bellybump: '#e8203f',
+  popquiz: '#c9a227', marketcrash: '#ff4d4d', monologue: '#5bc0eb', defib: '#7bd3ff', greywave: '#b0b0b0',
+  voidpillar: '#9b6bff', teleport: '#9b6bff',
+};
+const SPECIAL_LINES = {
+  jasper: ['Have you heard this one? It\'s from Jasper\'s notes!'],
+  stomp: ['Minimum wage. MAXIMUM STOMP.', 'This is my cardio for the week.'],
+  groundpound: ['Fresh out of the fryer!', 'Lunch break is OVER!'],
+  bellybump: ['Make way, I have three orders waiting!', 'Coming through, hot oil!'],
+  popquiz: ['Pop quiz! Define "opportunity cost". Too late!'],
+  marketcrash: ['The market is CRASHING! Literally!'],
+  monologue: ['*takes a deep breath* Let me tell you about my feelings...'],
+  defib: ['CLEAR!'],
+  teleport: ['Behind you. Nothing personal.'],
+};
 function FightScene(index) {
   const opp = OPPONENTS[index];
   const isNathan = opp.id === 'nathan';
   const diff = save.difficulty;
   const p1 = playerFor(diff);
-  const p2 = new Fighter({ ...opp.stats, id: opp.id, name: opp.name, projectile: opp.projectile, signature: opp.signature, dmgMul: (opp.stats.dmgMul || 1) * (diff === 'silly' ? 0.6 : 1) });
+  const p2 = new Fighter({ ...opp.stats, id: opp.id, name: opp.name, projectile: opp.projectile, specials: opp.specials, dmgMul: (opp.stats.dmgMul || 1) * (diff === 'silly' ? 0.6 : 1) });
   const match = createMatch({ p1, p2, roundsToWin: isNathan ? 1 : 2, roundTime: isNathan ? 999 : 60 });
   const ai = createAI(opp.ai, diff);
   const parts = [];
@@ -285,7 +301,9 @@ function FightScene(index) {
   let idleT = 0;
   let paused = false, pauseSel = 0;
   let endT = 0;
-  const stats = { honks: 0, hits: 0, nathans: 0 };
+  const stats = { honks: 0, hits: 0, stuns: 0 };
+  const seenSpecials = new Set();
+  let idleSaid = false;
   let climax = null, climaxDone = false, sillyMode = false;
   let finisher = null;
   const extra = { detective: opp.stage === 'hospital' };
@@ -293,7 +311,6 @@ function FightScene(index) {
   function say(who, text, life = 2) {
     if (bubbles.some((b) => b.who === who)) return;
     bubbles.push({ who, text, t: 0, life });
-    if (/nathan/i.test(text)) stats.nathans++;
   }
   function showBanner(text, color = '#ff5c8a') { bannerText = text; bannerT = 0; bannerColor = color; }
 
@@ -414,21 +431,32 @@ function FightScene(index) {
           if (e.type === 'hit' && e.attacker === p1) {
             stats.hits++;
             const r = Math.random();
-            if (r < (opp.id === 'toerna' ? 0.45 : 0.28)) { const tt = opp.taunts[Math.floor(Math.random() * opp.taunts.length)]; say(tt.who === 'goose' ? 'p1' : tt.who === opp.id ? 'p2' : tt.who, tt.text); }
+            if (r < (opp.id === 'toerna' ? 0.15 : 0.28)) { const tt = opp.taunts[Math.floor(Math.random() * opp.taunts.length)]; say(tt.who === 'goose' ? 'p1' : tt.who === opp.id ? 'p2' : tt.who, tt.text); }
             else if (extra.detective && r < 0.4) say('detective', ['Noice.', 'Cool cool cool.', 'Toit.', 'No doubt no doubt.'][Math.floor(Math.random() * 4)]);
             else if (isNathan && !climaxDone && r < 0.45) say('toerna', 'You\'ve got this, silly goose!');
           }
         }
         if (e.type === 'projectile') { if (e.who === p1) { stats.honks++; audio.sfx('honk'); } else audio.sfx('whoosh'); }
         if (e.type === 'assist') { audio.sfx('meow'); say('p1', ['Pamela, get them!', 'Go Pamela!', 'Pamela, attack!'][Math.floor(Math.random() * 3)], 1.4); stats.pamela = (stats.pamela || 0) + 1; }
-        if (e.type === 'signature') { showBanner(e.name, '#33e0ff'); audio.sfx('jasper'); say('p2', 'Have you heard this one? It\'s from Jasper\'s notes!', 2); }
+        if (e.type === 'special' && e.who === p2) {
+          const col = SPECIAL_COLORS[e.id] || '#33e0ff';
+          if (!seenSpecials.has(e.id)) { seenSpecials.add(e.id); showBanner(e.name, col); }
+          else parts.push({ type: 'word', text: e.name, x: p2.x, y: GROUND - p2.h - 40, vx: 0, vy: -40, life: 1.2, t: 0, size: 26, color: col });
+          audio.special(e.id);
+          const line = SPECIAL_LINES[e.id];
+          if (line) say('p2', line[Math.floor(Math.random() * line.length)], 1.8);
+        }
+        if (e.type === 'quake') { shake = Math.max(shake, 0.45); audio.sfx('heavyhit'); for (let i = 0; i < 8; i++) parts.push({ type: 'spark', x: e.who.x + (Math.random() - 0.5) * 140, y: GROUND - 4, vx: (Math.random() - 0.5) * 300, vy: -150 - Math.random() * 200, life: 0.6, t: 0, size: 6 + Math.random() * 5, color: '#c9b79c' }); }
+        if (e.type === 'teleport') { flash = 0.25; flashColor = '#9b6bff'; audio.sfx('whoosh'); }
         if (e.type === 'dizzy' && e.who === p1) say('p1', 'My ears!! Who listens to this?!', 2);
+        if (e.type === 'stun' && e.who === p1) { stats.stuns++; parts.push({ type: 'word', text: 'STUNNED!', x: p1.x, y: GROUND - p1.h - 30, vx: 0, vy: -50, life: 1, t: 0, size: 30, color: '#ffd166' }); }
+        if (e.type === 'slow' && e.who === p1) say('p1', 'Why do I feel so... grey...', 1.8);
         if (e.type === 'jump') audio.sfx('jump');
         if (e.type === 'round_end') {
           const perfect = match.perfect;
           showBanner(e.winner === 'p1' ? (perfect ? 'PERFECT!' : 'K.O.!') : 'K.O.', e.winner === 'p1' ? '#ff5c8a' : '#9b6bff');
           audio.sfx('ko');
-          if (e.winner === 'p1' && Math.random() < 0.6) say('p1', ['Honk honk, loser.', 'That was for the bucket!', 'Silly goose: 1. You: nathan.'][Math.floor(Math.random() * 3)], 2.2);
+          if (e.winner === 'p1' && Math.random() < 0.6) say('p1', ['Honk honk, loser.', 'That was for the bucket!', 'Silly goose: 1. You: zero.'][Math.floor(Math.random() * 3)], 2.2);
         }
       }
 
@@ -437,7 +465,7 @@ function FightScene(index) {
       // The goose says "nathan" when she is left alone for a while.
       const anyHeld = b.left || b.right || b.up || b.down || b.light || b.heavy || b.special || b.block;
       idleT = anyHeld ? 0 : idleT + dt;
-      if (idleT > 5 && match.phase === 'fight') { say('p1', 'nathan', 1.6); idleT = -3; }
+      if (idleT > 10 && match.phase === 'fight' && !idleSaid) { say('p1', 'nathan', 1.6); idleSaid = true; }
 
       if (isNathan && !climaxDone && match.phase === 'fight' && p2.hp <= p2.maxHp * 0.5) startClimax();
 
@@ -578,7 +606,7 @@ function RewardScene(index, stats) {
       }
       c.font = font(20); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
       c.fillText(`Honks: ${stats.honks}     Hits landed: ${stats.hits}     Pamela attacks: ${stats.pamela || 0}`, 480, 370);
-      c.fillText(`Times someone said Nathan: ${stats.nathans}`, 480, 398);
+      c.fillText(`Times you got stunned: ${stats.stuns}`, 480, 398);
       c.globalAlpha = t > 0.8 ? 0.6 + Math.sin(T * 4) * 0.4 : 0;
       c.fillText(isTouch() ? 'Tap to continue' : 'Press PECK to continue', 480, 450);
       c.globalAlpha = 1;
@@ -712,7 +740,7 @@ async function boot() {
   else if (s === 'intro') go(CutsceneScene({ ...INTRO, onDone: () => startStage(0) }));
   else if (s === 'ending') go(CutsceneScene({ ...ENDING, onDone: () => go(MemoriesScene(true)) }));
   else if (s === 'memories') go(MemoriesScene());
-  else if (s === 'reward') go(RewardScene(+(qs.get('stage') || 0), { honks: 3, hits: 12, nathans: 2 }));
+  else if (s === 'reward') go(RewardScene(+(qs.get('stage') || 0), { honks: 3, hits: 12, stuns: 2 }));
   else go(BootScene());
   window.__game = { get scene() { return scene; }, go, FightScene, input };
   requestAnimationFrame(frame);

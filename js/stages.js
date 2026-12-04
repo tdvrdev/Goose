@@ -383,7 +383,7 @@ const DETAILS = {
     ctx.globalAlpha = 1;
     // echoing whispers
     ctx.font = 'italic 600 18px Fredoka, system-ui, sans-serif'; ctx.textAlign = 'center';
-    ['nathan', 'nothing', 'nathan...', 'nothing at all'].forEach((w, i) => {
+    ['nothing', '...', 'nothing...', 'nothing at all'].forEach((w, i) => {
       const k = (t * 0.15 + i / 4) % 1;
       ctx.fillStyle = `rgba(155,107,255,${0.35 * Math.sin(k * Math.PI)})`;
       ctx.fillText(w, 150 + i * 220, 320 - k * 120);

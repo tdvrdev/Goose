@@ -20,6 +20,17 @@ function applyDamage(world, attacker, defender, baseDmg, kb, stun, fromX, kind, 
   return res;
 }
 
+export function applyEffect(world, f, effect) {
+  if (!effect || !f.alive) return;
+  if (effect === 'dizzy') f.dizzy = 2.2;
+  if (effect === 'stun') {
+    if (f.stunImmune > 0) return; // no stun-locking: a short grace period after every stun
+    f.stun = Math.max(f.stun, 1.1); f.stunned = 1.1; f.stunImmune = 3.5; f.attack = null; if (f.state !== 'ko') f.setState('hitstun');
+  }
+  if (effect === 'slow') f.slow = 2.5;
+  world.events.push({ type: effect, who: f });
+}
+
 export const ASSIST_DMG = 8;
 export function updateAssists(world, dt) {
   for (const a of world.assists) {
@@ -48,7 +59,9 @@ export function resolveMelee(world, a, b) {
   if (overlap(a.hitbox(), b.hurtbox())) {
     atk.hasHit = true;
     const d = ATTACKS[atk.type];
-    applyDamage(world, a, b, d.dmg, d.kb, d.stun, a.x, atk.type);
+    const res = applyDamage(world, a, b, d.dmg, d.kb, d.stun, a.x, atk.type);
+    if (res === 'hit') applyEffect(world, b, d.effect);
+    if (atk.type === 'stomp') world.events.push({ type: 'quake', who: a });
   }
 }
 
@@ -56,16 +69,18 @@ export function updateProjectiles(world, fighters, dt) {
   for (const p of world.projectiles) {
     p.t += dt;
     p.life -= dt;
+    if (p.delay > 0) { p.delay -= dt; continue; }
     p.x += p.vx * dt;
-    if (p.x < -60 || p.x > 1020) p.life = 0;
+    p.y += (p.vy || 0) * dt;
+    if (p.x < -60 || p.x > 1020 || p.y < -80) p.life = 0;
     if (p.life <= 0) continue;
     for (const f of fighters) {
       if (f === p.owner || !f.alive) continue;
       const box = { x: p.x - p.w / 2, y: p.y - p.h / 2, w: p.w, h: p.h };
       if (overlap(box, f.hurtbox())) {
         p.life = 0;
-        const res = applyDamage(world, p.owner, f, p.dmg, 220, 0.35, p.x - Math.sign(p.vx) * 10, p.effect ? p.kind : 'projectile');
-        if (res === 'hit' && p.effect === 'dizzy') { f.dizzy = 2.2; world.events.push({ type: 'dizzy', who: f }); }
+        const res = applyDamage(world, p.owner, f, p.dmg, 220, 0.35, p.x - (Math.sign(p.vx) || (f.x > p.x ? -1 : 1)) * 10, p.effect || p.hazard ? p.kind : 'projectile');
+        if (res === 'hit') applyEffect(world, f, p.effect);
         break;
       }
     }
@@ -74,6 +89,7 @@ export function updateProjectiles(world, fighters, dt) {
   for (let i = 0; i < world.projectiles.length; i++) {
     for (let j = i + 1; j < world.projectiles.length; j++) {
       const p = world.projectiles[i], q = world.projectiles[j];
+      if (p.hazard || q.hazard || p.ground || q.ground) continue;
       if (p.life > 0 && q.life > 0 && p.owner !== q.owner && Math.abs(p.x - q.x) < 40 && Math.abs(p.y - q.y) < 50) {
         if (!p.heavy) p.life = 0;
         if (!q.heavy) q.life = 0;

@@ -138,14 +138,76 @@ test('fighters without Pamela cannot call her', () => {
 
 test("Jasper's Music Taste hits for 10 and makes the target dizzy", () => {
   const [a, b] = pair(300); const w = createWorld();
-  b.cfg.signature = 'jasper'; b.sigCd = 0;
-  const evs = run(w, a, b, idle(), 1, () => btn({ down: true, special: true, pressed: { special: true } }));
-  assert.ok(evs.some((e) => e.type === 'signature'));
+  b.cfg.specials = ['jasper'];
+  const evs = run(w, a, b, idle(), 1, () => btn({ useSpecial: 'jasper' }));
+  assert.ok(evs.some((e) => e.type === 'special' && e.id === 'jasper'));
   run(w, a, b, idle(), 150);
   assert.equal(a.hp, 90);
   assert.ok(a.dizzy > 0);
-  // dizzy swaps left and right
   const x0 = a.x;
   stepFighters(w, a, b, btn({ right: true }), idle(), 1 / 10);
   assert.ok(a.x < x0);
+});
+
+function useOnce(w, a, b, id, frames = 150) {
+  b.cfg.specials = [id];
+  const evs = [];
+  evs.push(...stepFighters(w, a, b, idle(), btn({ useSpecial: id }), 1 / 60));
+  for (let i = 0; i < frames; i++) evs.push(...stepFighters(w, a, b, idle(), idle(), 1 / 60));
+  return evs;
+}
+
+test('Patryk shout stuns the target', () => {
+  const [a, b] = pair(300); const w = createWorld();
+  let stunnedSeen = false;
+  b.cfg.specials = ['patryk'];
+  stepFighters(w, a, b, idle(), btn({ useSpecial: 'patryk' }), 1 / 60);
+  for (let i = 0; i < 80; i++) { stepFighters(w, a, b, idle(), idle(), 1 / 60); if (a.stunned > 0.5) stunnedSeen = true; }
+  assert.ok(stunnedSeen);
+  assert.ok(a.hp < 100);
+});
+
+test('stomp hits on both sides, stuns, and can be jumped over', () => {
+  const [a, b] = pair(110); const w = createWorld();
+  useOnce(w, a, b, 'stomp', 40);
+  assert.ok(a.hp < 100);
+  const [c, d] = pair(110); const w2 = createWorld();
+  d.cfg.specials = ['stomp'];
+  stepFighters(w2, c, d, btn({ up: true }), btn({ useSpecial: 'stomp' }), 1 / 60);
+  for (let i = 0; i < 40; i++) stepFighters(w2, c, d, idle(), idle(), 1 / 60);
+  assert.equal(c.hp, 100);
+});
+
+test('ground pound lands and sends stunning shockwaves along the ground', () => {
+  const [a, b] = pair(380); const w = createWorld();
+  const evs = useOnce(w, a, b, 'groundpound', 200);
+  assert.ok(evs.some((e) => e.type === 'quake'));
+  assert.ok(a.hp < 100);
+});
+
+test('market crash drops arrows on the target after a warning', () => {
+  const [a, b] = pair(500); const w = createWorld();
+  b.cfg.specials = ['marketcrash'];
+  stepFighters(w, a, b, idle(), btn({ useSpecial: 'marketcrash' }), 1 / 60);
+  for (let i = 0; i < 20; i++) stepFighters(w, a, b, idle(), idle(), 1 / 60);
+  assert.equal(a.hp, 100, 'nothing hits during the warning');
+  for (let i = 0; i < 120; i++) stepFighters(w, a, b, idle(), idle(), 1 / 60);
+  assert.ok(a.hp < 100);
+});
+
+test('teleport puts the attacker behind the target', () => {
+  const [a, b] = pair(500); const w = createWorld();
+  a.facing = 1;
+  b.cfg.specials = ['teleport'];
+  stepFighters(w, a, b, idle(), btn({ useSpecial: 'teleport' }), 1 / 60);
+  assert.ok(b.x < a.x);
+});
+
+test('specials respect their cooldown', () => {
+  const [a, b] = pair(300); const w = createWorld();
+  b.cfg.specials = ['jasper'];
+  assert.equal(b.useSpecial('jasper', a, w), true);
+  b.attack = null; b.setState('idle');
+  assert.equal(b.useSpecial('jasper', a, w), false);
+  assert.equal(b.useSpecial('patryk', a, w), false, 'not one of its specials');
 });
