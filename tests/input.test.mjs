@@ -53,3 +53,12 @@ test('any() reports whether any button was pressed this frame', () => {
   assert.equal(input.poll().any, true);
   assert.equal(input.poll().any, false);
 });
+
+test('a tap that goes down and up between polls still counts once', () => {
+  const input = createInput({ getGamepads: () => [], listen: false });
+  input.setTouch('light', true); input.setTouch('light', false);
+  assert.equal(input.poll().pressed.light, true);
+  assert.equal(input.poll().light, false);
+  input.setKey('KeyJ', true); input.setKey('KeyJ', false);
+  assert.equal(input.poll().pressed.light, true);
+});

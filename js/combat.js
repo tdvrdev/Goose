@@ -135,7 +135,7 @@ export function createMatch({ p1, p2, roundsToWin = 2, roundTime = 60, introTime
     if (m.phase === 'fight') {
       m.events.push(...stepFighters(world, p1, p2, b1, b2, dt));
       m.timer -= dt;
-      if (!p2.alive) endRound('p1');
+      if (!p2.alive) { if (!(m.interceptKO && m.interceptKO('p1'))) endRound('p1'); }
       else if (!p1.alive) endRound('p2');
       else if (m.timer <= 0) {
         m.timer = 0;

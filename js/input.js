@@ -56,13 +56,14 @@ const KEYMAP = {
 export function createInput({ getGamepads, listen = true, target } = {}) {
   const keys = emptyButtons();
   const touch = emptyButtons();
+  const latch = emptyButtons(); // remembers very short taps between two polls
   let prev = emptyButtons();
   const pads = getGamepads || (() => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []));
   let lastSource = 'keyboard';
 
   function setKey(code, down) {
     const name = KEYMAP[code];
-    if (name) keys[name] = down;
+    if (name) { keys[name] = down; if (down) latch[name] = true; }
     return !!name;
   }
 
@@ -84,6 +85,7 @@ export function createInput({ getGamepads, listen = true, target } = {}) {
     for (const n of BUTTON_NAMES) {
       if (keys[n]) s[n] = true;
       if (touch[n]) { s[n] = true; lastSource = 'touch'; }
+      if (latch[n]) { s[n] = true; latch[n] = false; }
     }
     const pressed = {};
     let any = false;
@@ -101,7 +103,7 @@ export function createInput({ getGamepads, listen = true, target } = {}) {
   return {
     poll,
     setKey,
-    setTouch(name, down) { if (name in touch) touch[name] = down; },
+    setTouch(name, down) { if (name in touch) { touch[name] = down; if (down) latch[name] = true; } },
     get source() { return lastSource; },
   };
 }
