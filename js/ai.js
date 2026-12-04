@@ -22,6 +22,7 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
     projectileRate: (profile.projectileRate || 0) * (silly ? 0.6 : 1),
     rushRate: (profile.rushRate || 0) * (silly ? 0.6 : 1),
     jumpRate: profile.jumpRate || 0,
+    signatureRate: (profile.signatureRate || 0) * (silly ? 0.6 : 1),
   };
   let timer = 0;
   let intent = 'approach';
@@ -57,7 +58,8 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
       const r = rng();
       if (self.meter >= 100 && dist < 160 && r < 0.5) intent = 'super';
       else if (dist > p.range + 30) {
-        if (rng() < p.projectileRate) intent = 'projectile';
+        if (p.signatureRate && rng() < p.signatureRate) intent = 'signature';
+        else if (rng() < p.projectileRate) intent = 'projectile';
         else if (dist < 330 && rng() < p.rushRate) intent = 'rush';
         else if (rng() < p.jumpRate * 0.3) intent = 'jumpin';
         else intent = r < 0.85 ? 'approach' : 'wait';
@@ -72,8 +74,14 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
       case 'approach': b[toward] = true; break;
       case 'retreat': b[away] = true; break;
       case 'jumpin': b.up = true; b[toward] = true; intent = 'airattack'; break;
-      case 'airattack': if (!self.onGround && Math.abs(foe.x - self.x) < 140) { pressed.heavy = b.heavy = true; intent = 'wait'; } break;
+      case 'airattack': {
+        const dx = Math.abs(foe.x - self.x);
+        if (!self.onGround && dx < 90) { pressed.light = b.light = true; intent = 'wait'; }
+        else if (!self.onGround && dx < 200 && self.vy < 200) { pressed.heavy = b.heavy = true; intent = 'wait'; }
+        break;
+      }
       case 'projectile': pressed.special = b.special = true; intent = 'wait'; break;
+      case 'signature': b.down = true; pressed.special = b.special = true; intent = 'wait'; break;
       case 'rush': b[toward] = true; pressed.special = b.special = true; intent = 'wait'; break;
       case 'super': b.heavy = true; pressed.special = b.special = true; intent = 'wait'; break;
       case 'attack': {

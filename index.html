@@ -24,13 +24,14 @@
   #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
   body.touch.fighting #touch { display: block; }
   .pad { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 168px; height: 168px; pointer-events: none; }
-  .actions { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 190px; height: 168px; pointer-events: none; }
+  .actions { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 196px; height: 168px; pointer-events: none; }
   .tb { position: absolute; pointer-events: auto; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85); background: rgba(42,31,45,0.28); color: #fff; font: 700 13px Fredoka, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; letter-spacing: .5px; touch-action: none; }
   .tb.on { background: rgba(255,92,138,0.75); transform: scale(0.94); }
   .pad .tb { width: 58px; height: 58px; border-radius: 16px; font-size: 22px; }
   .pad .up { left: 55px; top: 0; } .pad .down { left: 55px; bottom: 0; } .pad .left { left: 0; top: 55px; } .pad .right { right: 0; top: 55px; }
   .actions .tb { width: 74px; height: 74px; }
   .a-light { left: 0; bottom: 0; } .a-heavy { left: 58px; top: 0; } .a-special { right: 0; bottom: 30px; background: rgba(255,92,138,0.45) !important; } .a-block { left: 0; top: 0; width: 56px !important; height: 56px !important; font-size: 11px !important; }
+  .a-assist { right: 0; top: 0; width: 54px !important; height: 54px !important; font-size: 9.5px !important; background: rgba(163,163,176,0.45) !important; }
   .pause { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(64px); width: 46px; height: 34px; border-radius: 12px; font-size: 14px; }
 
   #rotate { display: none; position: fixed; inset: 0; background: #ffc2d6; z-index: 20; align-items: center; justify-content: center; flex-direction: column; text-align: center; padding: 24px; }
@@ -77,6 +78,7 @@
   </div>
   <div class="actions">
     <div class="tb a-block" data-btn="block">BLOCK</div>
+    <div class="tb a-assist" data-btn="assist">PAMELA</div>
     <div class="tb a-heavy" data-btn="heavy">SLAP</div>
     <div class="tb a-light" data-btn="light">PECK</div>
     <div class="tb a-special" data-btn="special">HONK</div>

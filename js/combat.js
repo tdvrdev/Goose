@@ -2,7 +2,7 @@
 import { ATTACKS } from './fighter.js';
 
 export function createWorld() {
-  return { projectiles: [], events: [] };
+  return { projectiles: [], assists: [], events: [] };
 }
 
 export function overlap(a, b) {
@@ -11,12 +11,35 @@ export function overlap(a, b) {
 
 function addMeter(f, v) { f.meter = Math.min(100, f.meter + v); }
 
-function applyDamage(world, attacker, defender, baseDmg, kb, stun, fromX, kind) {
+function applyDamage(world, attacker, defender, baseDmg, kb, stun, fromX, kind, unblockable = false) {
   const dmg = baseDmg * attacker.dmgMul / defender.defMul;
-  const res = defender.takeHit(dmg, kb, stun, fromX);
+  const res = defender.takeHit(dmg, kb, stun, fromX, unblockable);
   if (res === 'hit') { addMeter(attacker, baseDmg * 1.5); addMeter(defender, baseDmg * 0.8); }
   else addMeter(attacker, baseDmg * 0.5);
   world.events.push({ type: res, kind, attacker, defender, dmg, x: defender.x, y: defender.y + defender.h * 0.6 });
+  return res;
+}
+
+export const ASSIST_DMG = 8;
+export function updateAssists(world, dt) {
+  for (const a of world.assists) {
+    a.t += dt;
+    if (a.phase === 'run') {
+      a.x += a.dir * 760 * dt;
+      const tg = a.target;
+      if (tg && tg.alive && Math.abs(tg.x - a.x) < 70) {
+        a.phase = 'pounce'; a.t = 0;
+        applyDamage(world, a.owner, tg, ASSIST_DMG, 260, 0.5, a.x - a.dir * 20, 'assist', true);
+      } else if (a.x < -100 || a.x > 1060) a.done = true;
+    } else if (a.phase === 'pounce') {
+      a.y = Math.sin(Math.min(1, a.t / 0.4) * Math.PI) * 90;
+      if (a.t > 0.4) { a.phase = 'leave'; a.t = 0; a.y = 0; a.dir = -a.dir; }
+    } else if (a.phase === 'leave') {
+      a.x += a.dir * 820 * dt;
+      if (a.x < -100 || a.x > 1060) a.done = true;
+    }
+  }
+  world.assists = world.assists.filter((a) => !a.done);
 }
 
 export function resolveMelee(world, a, b) {
@@ -41,7 +64,8 @@ export function updateProjectiles(world, fighters, dt) {
       const box = { x: p.x - p.w / 2, y: p.y - p.h / 2, w: p.w, h: p.h };
       if (overlap(box, f.hurtbox())) {
         p.life = 0;
-        applyDamage(world, p.owner, f, p.dmg, 220, 0.35, p.x - Math.sign(p.vx) * 10, 'projectile');
+        const res = applyDamage(world, p.owner, f, p.dmg, 220, 0.35, p.x - Math.sign(p.vx) * 10, p.effect ? p.kind : 'projectile');
+        if (res === 'hit' && p.effect === 'dizzy') { f.dizzy = 2.2; world.events.push({ type: 'dizzy', who: f }); }
         break;
       }
     }
@@ -51,7 +75,8 @@ export function updateProjectiles(world, fighters, dt) {
     for (let j = i + 1; j < world.projectiles.length; j++) {
       const p = world.projectiles[i], q = world.projectiles[j];
       if (p.life > 0 && q.life > 0 && p.owner !== q.owner && Math.abs(p.x - q.x) < 40 && Math.abs(p.y - q.y) < 50) {
-        p.life = 0; q.life = 0;
+        if (!p.heavy) p.life = 0;
+        if (!q.heavy) q.life = 0;
         world.events.push({ type: 'clash', x: (p.x + q.x) / 2, y: p.y });
       }
     }
@@ -79,6 +104,7 @@ export function stepFighters(world, a, b, ba, bb, dt) {
   resolveMelee(world, a, b);
   resolveMelee(world, b, a);
   updateProjectiles(world, [a, b], dt);
+  updateAssists(world, dt);
   return world.events;
 }
 

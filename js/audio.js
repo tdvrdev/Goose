@@ -161,6 +161,24 @@ export function sfx(name) {
     case 'powerup': [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => osc('triangle', NOTE(72 + n), t + i * 0.06, 0.25, 0.25, sfxGain)); break;
     case 'win': [0, 4, 7, 12].forEach((n, i) => osc('triangle', NOTE(67 + n), t + i * 0.12, 0.35, 0.25, sfxGain)); break;
     case 'lose': [7, 4, 0, -5].forEach((n, i) => osc('triangle', NOTE(60 + n), t + i * 0.18, 0.4, 0.2, sfxGain)); break;
+    case 'meow': {
+      const o = ctx.createOscillator(); const f = ctx.createBiquadFilter(); const g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(600, t); o.frequency.linearRampToValueAtTime(950, t + 0.12); o.frequency.exponentialRampToValueAtTime(520, t + 0.45);
+      f.type = 'bandpass'; f.Q.value = 4; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1800, t + 0.12); f.frequency.linearRampToValueAtTime(800, t + 0.45);
+      env(g, t, 0.03, 0.35, 0.45); o.connect(f); f.connect(g); g.connect(sfxGain); o.start(t); o.stop(t + 0.55);
+      break;
+    }
+    case 'jasper': {
+      // A deliberately questionable song: off-key, wobbly and far too confident.
+      const notes = [64, 67, 71, 70, 64, 76, 61, 66, 64, 63, 75, 60];
+      notes.forEach((n, i) => {
+        const det = (Math.random() - 0.5) * 1.4;
+        osc(i % 2 ? 'square' : 'sawtooth', NOTE(n + det), t + i * 0.11, 0.14, 0.12, sfxGain, NOTE(n + det - 0.6));
+        if (i % 3 === 0) osc('sine', NOTE(n - 24 + det), t + i * 0.11, 0.2, 0.25, sfxGain);
+      });
+      noise(t, 0.08, 0.2, sfxGain, 0, 3000);
+      break;
+    }
     case 'mash': osc('square', 500 + Math.random() * 300, t, 0.04, 0.12, sfxGain); break;
     default: break;
   }

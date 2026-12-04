@@ -8,12 +8,17 @@ export const ATTACKS = {
   heavy: { startup: 0.15, active: 0.1, recovery: 0.26, dmg: 12, range: 98, yLow: 20, yHigh: 110, kb: 320, stun: 0.42 },
   low: { startup: 0.08, active: 0.09, recovery: 0.18, dmg: 7, range: 90, yLow: 0, yHigh: 45, kb: 120, stun: 0.3 },
   air: { startup: 0.05, active: 0.16, recovery: 0.1, dmg: 8, range: 70, yLow: -30, yHigh: 80, kb: 200, stun: 0.32 },
+  dive: { startup: 0.06, active: 0.9, recovery: 0.18, dmg: 11, range: 72, yLow: -40, yHigh: 70, kb: 300, stun: 0.45 },
   rush: { startup: 0.1, active: 0.28, recovery: 0.3, dmg: 10, range: 70, yLow: 10, yHigh: 110, kb: 380, stun: 0.45, dash: 720 },
   super: { startup: 0.35, active: 0.22, recovery: 0.4, dmg: 25, range: 150, yLow: 0, yHigh: 160, kb: 600, stun: 0.9 },
   sillyality: { startup: 0.6, active: 0.6, recovery: 1.2, dmg: 999, range: 400, yLow: -50, yHigh: 300, kb: 1400, stun: 3 },
 };
 
 export const PROJECTILE = { speed: 620, dmg: 9, w: 46, h: 34, cooldown: 1.1 };
+export const SIGNATURES = {
+  jasper: { speed: 290, dmg: 10, w: 90, h: 120, life: 4, cooldown: 7, effect: 'dizzy', name: "JASPER'S MUSIC TASTE" },
+};
+export const ASSIST_COOLDOWN = 9;
 const RUSH_COOLDOWN = 1.4;
 
 export class Fighter {
@@ -45,6 +50,9 @@ export class Fighter {
     this.stun = 0;
     this.projCd = 0;
     this.rushCd = 0;
+    this.assistCd = this.assistCd || 0;
+    this.sigCd = 2;
+    this.dizzy = 0;
     this.t = 0; // time in current state, for animation
     this.anim = 0; // global anim clock
     this.locked = false; // scripted freeze (climax, intros)
@@ -82,12 +90,26 @@ export class Fighter {
     this.projCd = Math.max(0, this.projCd - dt);
     this.rushCd = Math.max(0, this.rushCd - dt);
     this.flash = Math.max(0, this.flash - dt);
+    this.assistCd = Math.max(0, this.assistCd - dt);
+    this.sigCd = Math.max(0, this.sigCd - dt);
+    if (this.dizzy > 0) {
+      this.dizzy = Math.max(0, this.dizzy - dt);
+      b = { ...b, left: b.right, right: b.left };
+    }
 
     if (this.state === 'ko' || this.state === 'victory') {
       this.applyPhysics(dt, true);
       return;
     }
     if (this.locked) { this.vx = 0; this.applyPhysics(dt, true); return; }
+
+    // Pamela can be called at any time, even while getting hit.
+    if ((b.pressed || {}).assist && this.cfg.assist && this.assistCd <= 0 && world) {
+      this.assistCd = ASSIST_COOLDOWN;
+      const dir = foe ? (foe.x >= this.x ? 1 : -1) : this.facing;
+      world.assists.push({ kind: this.cfg.assist, owner: this, target: foe, x: this.x - dir * 70, y: 0, dir, phase: 'run', t: 0 });
+      world.events.push({ type: 'assist', who: this });
+    }
 
     if (this.state === 'hitstun' || this.state === 'blockstun') {
       this.stun -= dt;
@@ -109,6 +131,20 @@ export class Fighter {
 
     if (P.special) {
       if (this.meter >= 100 && b.heavy) { this.meter = 0; this.startAttack('super'); return; }
+      const sig = SIGNATURES[this.cfg.signature];
+      if (sig && b.down && this.sigCd <= 0 && world) {
+        this.sigCd = sig.cooldown;
+        world.projectiles.push({
+          owner: this, kind: this.cfg.signature, effect: sig.effect, heavy: true,
+          x: this.x + this.facing * (this.w * 0.7), y: this.y + this.h * 0.5,
+          vx: this.facing * sig.speed, w: sig.w, h: sig.h, dmg: sig.dmg, life: sig.life, t: 0,
+        });
+        world.events.push({ type: 'signature', who: this, name: sig.name });
+        this.startAttack('light');
+        this.attack.hasHit = true;
+        this.attack.cast = true;
+        return;
+      }
       if (forward && this.rushCd <= 0 && this.onGround) { this.startAttack('rush'); return; }
       if (this.projCd <= 0 && world) {
         this.projCd = PROJECTILE.cooldown;
@@ -125,7 +161,7 @@ export class Fighter {
         return;
       }
     }
-    if (!this.onGround && (P.light || P.heavy)) { this.startAttack('air'); return; }
+    if (!this.onGround && (P.light || P.heavy)) { this.startAttack(P.heavy ? 'dive' : 'air'); return; }
     if (P.heavy) { this.startAttack('heavy'); return; }
     if (P.light) { this.startAttack(b.down ? 'low' : 'light'); return; }
 
@@ -153,6 +189,11 @@ export class Fighter {
     const d = ATTACKS[a.type];
     a.t += dt;
     if (a.type === 'rush' && a.phase !== 'recovery') this.vx = this.facing * d.dash;
+    if (a.type === 'dive') {
+      if (a.phase === 'startup') { this.vy = Math.max(this.vy, 80); }
+      else if (a.phase === 'active') { this.vy = -950; this.vx = this.facing * 380; }
+      if (a.phase === 'active' && a.t + dt >= d.active && !this.onGround) a.t = 0; // keep diving until landing
+    }
     if (a.phase === 'startup' && a.t >= d.startup) { a.phase = 'active'; a.t = 0; }
     else if (a.phase === 'active' && a.t >= d.active) { a.phase = 'recovery'; a.t = 0; if (a.type === 'rush') this.vx = 0; }
     else if (a.phase === 'recovery' && a.t >= d.recovery) {
@@ -169,6 +210,7 @@ export class Fighter {
         this.y = 0; this.vy = 0;
         if (this.state === 'jump') this.setState('idle');
         if (this.attack && this.attack.type === 'air') { this.attack = null; this.setState('idle'); }
+        if (this.attack && this.attack.type === 'dive') { this.attack.phase = 'recovery'; this.attack.t = 0; this.vx = 0; this.landed = 0.2; }
       }
     }
     if (friction && this.onGround) this.vx *= Math.pow(0.0008, dt);
@@ -178,11 +220,11 @@ export class Fighter {
   }
 
   // Returns 'hit' | 'block'
-  takeHit(dmg, kb, stun, fromX) {
+  takeHit(dmg, kb, stun, fromX, unblockable = false) {
     const dir = fromX <= this.x ? 1 : -1;
     const blocking = this.state === 'block' || this.state === 'blockstun';
     const facingAttacker = (fromX - this.x) * this.facing >= 0;
-    if (blocking && facingAttacker && dmg < 500) {
+    if (blocking && facingAttacker && dmg < 500 && !unblockable) {
       this.hp = Math.max(0, this.hp - dmg * 0.2);
       this.vx = dir * kb * 0.4;
       this.stun = 0.12;

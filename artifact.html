@@ -1,0 +1,96 @@
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Silly Goose">
+<meta name="theme-color" content="#ffc2d6">
+<title>Silly Goose</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root { --pink: #ff5c8a; --ink: #2a1f2d; --cream: #fff7fb; --purple: #9b6bff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #1a0f1f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body { display: flex; align-items: center; justify-content: center; font-family: Fredoka, system-ui, sans-serif; color: var(--ink); }
+  canvas { display: block; transition: filter 1.2s ease; image-rendering: auto; }
+  canvas.grey { filter: grayscale(1) contrast(1.08); }
+
+  /* Touch controls: only on touch devices, only while fighting */
+  #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.touch.fighting #touch { display: block; }
+  .pad { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 168px; height: 168px; pointer-events: none; }
+  .actions { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 196px; height: 168px; pointer-events: none; }
+  .tb { position: absolute; pointer-events: auto; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85); background: rgba(42,31,45,0.28); color: #fff; font: 700 13px Fredoka, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; letter-spacing: .5px; touch-action: none; }
+  .tb.on { background: rgba(255,92,138,0.75); transform: scale(0.94); }
+  .pad .tb { width: 58px; height: 58px; border-radius: 16px; font-size: 22px; }
+  .pad .up { left: 55px; top: 0; } .pad .down { left: 55px; bottom: 0; } .pad .left { left: 0; top: 55px; } .pad .right { right: 0; top: 55px; }
+  .actions .tb { width: 74px; height: 74px; }
+  .a-light { left: 0; bottom: 0; } .a-heavy { left: 58px; top: 0; } .a-special { right: 0; bottom: 30px; background: rgba(255,92,138,0.45) !important; } .a-block { left: 0; top: 0; width: 56px !important; height: 56px !important; font-size: 11px !important; }
+  .a-assist { right: 0; top: 0; width: 54px !important; height: 54px !important; font-size: 9.5px !important; background: rgba(163,163,176,0.45) !important; }
+  .pause { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(64px); width: 46px; height: 34px; border-radius: 12px; font-size: 14px; }
+
+  #rotate { display: none; position: fixed; inset: 0; background: #ffc2d6; z-index: 20; align-items: center; justify-content: center; flex-direction: column; text-align: center; padding: 24px; }
+  #rotate .phone { width: 60px; height: 100px; border: 5px solid var(--ink); border-radius: 12px; animation: turn 1.6s ease-in-out infinite; margin-bottom: 24px; background: #fff; }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  #rotate h2 { margin: 0; font-size: 24px; }
+  @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+
+  #toast { position: fixed; top: 16px; left: 50%; transform: translate(-50%, -80px); background: var(--cream); border: 3px solid var(--ink); border-radius: 14px; padding: 8px 16px; font-weight: 700; transition: transform .3s; z-index: 30; }
+  #toast.show { transform: translate(-50%, 0); }
+
+  /* Memories */
+  #memories { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 10; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  #memories.show { display: flex; }
+  .mem-frame { position: relative; width: min(860px, 100%); height: min(520px, 100%); display: flex; align-items: center; gap: 10px; }
+  .mem-body { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; }
+  .mem-nav { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 3px solid var(--ink); background: var(--cream); font: 700 26px Fredoka, system-ui, sans-serif; color: var(--ink); cursor: pointer; }
+  .mem-count { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%); font-weight: 700; color: var(--ink); background: rgba(255,255,255,.7); padding: 2px 10px; border-radius: 10px; }
+  .mem-intro, .mem-message { background: var(--cream); border: 4px solid var(--ink); border-radius: 26px; padding: 28px 36px; text-align: center; max-width: 640px; box-shadow: 0 10px 0 rgba(42,31,45,.25); animation: pop .4s ease; }
+  .mem-intro h1, .mem-message h1 { color: var(--pink); margin: 6px 0; font-size: clamp(28px, 5vw, 46px); }
+  .mem-intro p { font-size: 20px; margin: 8px 0 0; }
+  .mem-message .msg { font-size: clamp(16px, 2.4vw, 21px); line-height: 1.45; margin: 0 0 8px; max-height: 40vh; overflow: auto; text-align: left; }
+  .mem-message .from { font-family: Caveat, cursive; font-size: 30px; margin: 0; text-align: right; }
+  .mem-done { margin-top: 12px; font: 700 18px Fredoka, system-ui, sans-serif; border: 3px solid var(--ink); background: var(--pink); color: #fff; padding: 10px 22px; border-radius: 16px; cursor: pointer; }
+  .mem-card { background: #fff; border: 4px solid var(--ink); border-radius: 14px; padding: 14px 14px 10px; height: 100%; max-height: 500px; display: flex; flex-direction: column; transform: rotate(-1.5deg); box-shadow: 0 10px 0 rgba(42,31,45,.25); animation: pop .4s ease; max-width: 100%; }
+  .mem-photo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #ffe1ec; border-radius: 6px; overflow: hidden; }
+  .mem-photo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mem-photo.empty { aspect-ratio: 4 / 3; min-width: 300px; background: repeating-linear-gradient(45deg, #ffe1ec, #ffe1ec 14px, #ffd2e2 14px, #ffd2e2 28px); }
+  .mem-caption { padding: 10px 6px 2px; text-align: center; }
+  .mem-month { font-weight: 700; color: var(--pink); font-size: 18px; }
+  .mem-text { font-family: Caveat, cursive; font-size: clamp(22px, 3.4vw, 30px); line-height: 1.1; }
+  @keyframes pop { from { transform: scale(.9) rotate(-1.5deg); opacity: 0; } }
+</style>
+<canvas id="game" width="960" height="540" aria-label="Silly Goose game"></canvas>
+
+<div id="touch" aria-hidden="true">
+  <div class="pad">
+    <div class="tb up" data-btn="up">&#9650;</div>
+    <div class="tb left" data-btn="left">&#9664;</div>
+    <div class="tb right" data-btn="right">&#9654;</div>
+    <div class="tb down" data-btn="down">&#9660;</div>
+  </div>
+  <div class="actions">
+    <div class="tb a-block" data-btn="block">BLOCK</div>
+    <div class="tb a-assist" data-btn="assist">PAMELA</div>
+    <div class="tb a-heavy" data-btn="heavy">SLAP</div>
+    <div class="tb a-light" data-btn="light">PECK</div>
+    <div class="tb a-special" data-btn="special">HONK</div>
+  </div>
+  <div class="tb pause" data-btn="start">II</div>
+</div>
+
+<div id="memories" aria-live="polite">
+  <div class="mem-frame">
+    <button class="mem-nav mem-prev" aria-label="Previous">&#8249;</button>
+    <div class="mem-body"></div>
+    <button class="mem-nav mem-next" aria-label="Next">&#8250;</button>
+    <div class="mem-count"></div>
+  </div>
+</div>
+
+<div id="rotate"><div class="phone"></div><h2>Turn your phone sideways,<br>silly goose</h2></div>
+<div id="toast"></div>
+
+<script type="module" src="js/main.js"></script>

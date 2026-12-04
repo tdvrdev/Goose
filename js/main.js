@@ -3,7 +3,7 @@ import { Fighter } from './fighter.js';
 import { createMatch } from './combat.js';
 import { createAI } from './ai.js';
 import { OPPONENTS, SPEAKERS } from './opponents.js';
-import { drawFighter, drawProjectile, drawCheerToerna, drawBow, GROUND } from './art.js';
+import { drawFighter, drawProjectile, drawCheerToerna, drawBow, drawPamela, PAMELA, GROUND } from './art.js';
 import { drawStage, heart } from './stages.js';
 import { drawHUD, banner, bubble, dialogBox, outlined, rr, font, spawnHit, spawnConfetti, updateParts, drawParts, W, H } from './render.js';
 import { INTRO, ENDING, CLIMAX, BEFORE_FINAL, STAGE_MUSIC } from './story.js';
@@ -161,19 +161,19 @@ function HowToScene() {
       rr(c, 40, 30, 880, 480, 24); c.fillStyle = 'rgba(255,247,251,0.95)'; c.fill(); c.strokeStyle = '#2a1f2d'; c.lineWidth = 4; c.stroke();
       outlined(c, 'How to play', 480, 85, 42, '#ff5c8a', '#2a1f2d', 'center', 8);
       const cols = [
-        ['Switch controller', ['Stick / D-pad: move', 'B: jump', 'Y: peck (light)', 'X: wing slap (heavy)', 'A: HONK (special)', 'L / R: block', '+: pause']],
-        ['Keyboard', ['Arrows / WASD: move', 'Up / Space: jump', 'J: peck', 'K: wing slap', 'L: HONK', 'Shift: block', 'Enter: pause']],
-        ['Touch', ['Left pad: move + jump', 'PECK: light', 'SLAP: heavy', 'HONK: special', 'BLOCK: block', 'Tap: next line', '']],
+        ['Switch controller', ['Stick / D-pad: move', 'B: jump', 'Y: peck (light)', 'X: wing slap (heavy)', 'A: HONK (special)', 'L / R: block', 'ZL / ZR: call Pamela', '+: pause']],
+        ['Keyboard', ['Arrows / WASD: move', 'Up / Space: jump', 'J: peck', 'K: wing slap', 'L: HONK', 'Shift: block', 'O: call Pamela', 'Enter: pause']],
+        ['Touch', ['Left pad: move + jump', 'PECK: light', 'SLAP: heavy', 'HONK: special', 'BLOCK: block', 'PAMELA: cat attack', 'Tap: next line']],
       ];
       cols.forEach(([title, lines], i) => {
         const x = 70 + i * 285;
         outlined(c, title, x, 140, 24, '#9b6bff', 'rgba(0,0,0,0)', 'left', 0);
         c.font = font(19); c.fillStyle = '#2a1f2d'; c.textAlign = 'left';
-        lines.forEach((l, j) => c.fillText(l, x, 180 + j * 32));
+        lines.forEach((l, j) => c.fillText(l, x, 175 + j * 29));
       });
       c.font = font(18); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
-      c.fillText('Specials: hold FORWARD + HONK = Goose Rush.  Full meter: HEAVY + HONK = SUPER.', 480, 430);
-      c.fillText('Down + peck = low peck.  Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 460);
+      c.fillText('In the air: peck = air peck, slap = DIVE BOMB.  Forward + HONK = Goose Rush.  Full meter: SLAP + HONK = SUPER.', 480, 420);
+      c.fillText('Down + peck = low peck.  Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 450);
       c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText('Press anything to go back', 480, 495); c.globalAlpha = 1;
     },
   };
@@ -255,7 +255,7 @@ function CutsceneScene(cfg) {
 // ---------- Stage flow ----------
 function playerFor(difficulty) {
   const r = new Set(save.rewards);
-  const p = new Fighter({ id: 'goose', name: 'Silly Goose', maxHp: 100 + (r.has('bucket') ? 20 : 0), speed: 285, dmgMul: r.has('drama') ? 1.1 : 1, defMul: (r.has('sweatpants') ? 1.15 : 1) * (difficulty === 'silly' ? 1.3 : 1), projectile: 'honk' });
+  const p = new Fighter({ id: 'goose', name: 'Silly Goose', maxHp: 100 + (r.has('bucket') ? 20 : 0), speed: 285, dmgMul: r.has('drama') ? 1.1 : 1, defMul: (r.has('sweatpants') ? 1.15 : 1) * (difficulty === 'silly' ? 1.3 : 1), projectile: 'honk', assist: 'pamela' });
   p.meter = r.has('degree') ? 50 : 0;
   return p;
 }
@@ -275,7 +275,7 @@ function FightScene(index) {
   const isNathan = opp.id === 'nathan';
   const diff = save.difficulty;
   const p1 = playerFor(diff);
-  const p2 = new Fighter({ ...opp.stats, id: opp.id, name: opp.name, projectile: opp.projectile, dmgMul: (opp.stats.dmgMul || 1) * (diff === 'silly' ? 0.6 : 1) });
+  const p2 = new Fighter({ ...opp.stats, id: opp.id, name: opp.name, projectile: opp.projectile, signature: opp.signature, dmgMul: (opp.stats.dmgMul || 1) * (diff === 'silly' ? 0.6 : 1) });
   const match = createMatch({ p1, p2, roundsToWin: isNathan ? 1 : 2, roundTime: isNathan ? 999 : 60 });
   const ai = createAI(opp.ai, diff);
   const parts = [];
@@ -420,6 +420,9 @@ function FightScene(index) {
           }
         }
         if (e.type === 'projectile') { if (e.who === p1) { stats.honks++; audio.sfx('honk'); } else audio.sfx('whoosh'); }
+        if (e.type === 'assist') { audio.sfx('meow'); say('p1', ['Pamela, get them!', 'Go Pamela!', 'Pamela, attack!'][Math.floor(Math.random() * 3)], 1.4); stats.pamela = (stats.pamela || 0) + 1; }
+        if (e.type === 'signature') { showBanner(e.name, '#33e0ff'); audio.sfx('jasper'); say('p2', 'Have you heard this one? It\'s from Jasper\'s notes!', 2); }
+        if (e.type === 'dizzy' && e.who === p1) say('p1', 'My ears!! Who listens to this?!', 2);
         if (e.type === 'jump') audio.sfx('jump');
         if (e.type === 'round_end') {
           const perfect = match.perfect;
@@ -453,12 +456,14 @@ function FightScene(index) {
       for (const pr of match.world.projectiles) drawProjectile(c, pr, T);
       const order = p1.attack ? [p2, p1] : [p1, p2];
       for (const f of order) {
+        if (f.dizzy > 0 && Math.random() < 0.02) parts.push({ type: 'word', text: '♪', x: f.x + (Math.random() - 0.5) * 60, y: GROUND - f.h - 20, vx: 0, vy: -50, life: 0.8, t: 0, size: 22, color: '#33e0ff' });
         if (finisher && f === p2) {
           c.save(); const s = finisher.done ? Math.max(0.05, 1 - finisher.t * 0.4) : 1;
           c.translate(p2.x, GROUND); c.scale(s, s); c.rotate(finisher.done ? finisher.t * 8 : Math.sin(T * 12) * 0.08); c.translate(-p2.x, -GROUND);
           drawFighter(c, p2, T); c.restore();
         } else drawFighter(c, f, T, { aura: f === p1 && sillyMode, freed: false });
       }
+      for (const a of match.world.assists) drawPamela(c, a, T);
       if (finisher && finisher.rings) {
         for (const r of finisher.rings) {
           const rad = 40 + r.t * 900; c.strokeStyle = `rgba(255,92,138,${Math.max(0, 1 - r.t)})`; c.lineWidth = 14;
@@ -474,7 +479,8 @@ function FightScene(index) {
         else if (bb.who === 'toerna') bubble(c, 90, 370, bb.text, '#dff0ff');
       }
       drawHUD(c, match, ghost, T, { silly: sillyMode, infinite: isNathan, touch: isTouch() });
-      if (bannerText && bannerT < 1.4) banner(c, bannerText, bannerT, bannerColor);
+      drawPamelaIcon(c, p1);
+      if (bannerText && bannerT < 1.4) banner(c, bannerText, bannerT, bannerColor, bannerText.length > 12 ? 52 : 84);
       if (climax) drawClimax(c);
       if (finisher && !finisher.done && finisher.t > 0.6) {
         c.globalAlpha = 0.6 + Math.sin(T * 8) * 0.4;
@@ -528,6 +534,21 @@ function FightScene(index) {
   }
 }
 
+function drawPamelaIcon(c, p1) {
+  const x = 262, y = 497, r = 19;
+  const ready = p1.assistCd <= 0;
+  c.save();
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = ready ? '#fff' : 'rgba(255,255,255,0.45)'; c.fill();
+  c.strokeStyle = '#2a1f2d'; c.lineWidth = 2.5; c.stroke();
+  if (!ready) { c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p1.assistCd / 9)); c.closePath(); c.fillStyle = 'rgba(255,92,138,0.35)'; c.fill(); }
+  c.fillStyle = PAMELA.fur; c.strokeStyle = '#2a1f2d'; c.lineWidth = 1.5;
+  for (const ex of [-7, 7]) { c.beginPath(); c.moveTo(x + ex - 5, y - 4); c.lineTo(x + ex, y - 14); c.lineTo(x + ex + 5, y - 4); c.closePath(); c.fill(); c.stroke(); }
+  c.beginPath(); c.ellipse(x, y + 1, 11, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = PAMELA.eyes; c.fillRect(x - 6, y - 2, 3, 4); c.fillRect(x + 3, y - 2, 3, 4);
+  if (ready) outlined(c, 'PAMELA', x + 26, y + 6, 13, '#fff', '#2a1f2d', 'left', 4);
+  c.restore();
+}
+
 // ---------- Reward ----------
 function RewardScene(index, stats) {
   const opp = OPPONENTS[index];
@@ -556,7 +577,8 @@ function RewardScene(index, stats) {
         drawBow(c, 480, 300, 1.6 + Math.sin(T * 3) * 0.1, '#e8203f', Math.sin(T * 2) * 0.2);
       }
       c.font = font(20); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
-      c.fillText(`Honks: ${stats.honks}     Hits landed: ${stats.hits}     Times someone said Nathan: ${stats.nathans}`, 480, 380);
+      c.fillText(`Honks: ${stats.honks}     Hits landed: ${stats.hits}     Pamela attacks: ${stats.pamela || 0}`, 480, 370);
+      c.fillText(`Times someone said Nathan: ${stats.nathans}`, 480, 398);
       c.globalAlpha = t > 0.8 ? 0.6 + Math.sin(T * 4) * 0.4 : 0;
       c.fillText(isTouch() ? 'Tap to continue' : 'Press PECK to continue', 480, 450);
       c.globalAlpha = 1;

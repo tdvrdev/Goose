@@ -14,6 +14,9 @@ test('mapGamepad maps standard face buttons', () => {
   assert.equal(b.up, true);
   assert.equal(b.block, true);
   assert.equal(b.start, true);
+  assert.equal(b.assist, false);
+  assert.equal(mapGamepad(pad([7])).assist, true);
+  assert.equal(mapGamepad(pad([7])).block, false);
 });
 
 test('mapGamepad uses dpad and stick with deadzone', () => {
@@ -44,7 +47,7 @@ test('createInput merges sources and tracks pressed edges', () => {
   pads = [null];
   s = input.poll();
   assert.equal(s.light, false);
-  assert.deepEqual(Object.keys(emptyButtons()).sort(), ['block','down','heavy','left','light','right','special','start','up']);
+  assert.deepEqual(Object.keys(emptyButtons()).sort(), ['assist','block','down','heavy','left','light','right','special','start','up']);
 });
 
 test('any() reports whether any button was pressed this frame', () => {

@@ -1,5 +1,5 @@
 // Merges keyboard, touch and gamepad (Switch Pro / Joy-Con) into one button state.
-export const BUTTON_NAMES = ['left', 'right', 'up', 'down', 'light', 'heavy', 'special', 'block', 'start'];
+export const BUTTON_NAMES = ['left', 'right', 'up', 'down', 'light', 'heavy', 'special', 'block', 'assist', 'start'];
 
 export function emptyButtons() {
   const b = {};
@@ -10,7 +10,7 @@ export function emptyButtons() {
 const DEAD = 0.5;
 
 // Standard mapping (Safari exposes Switch controllers this way):
-// 0 bottom, 1 right, 2 left, 3 top, 4-7 shoulders/triggers, 8 select(-), 9 start(+), 12-15 dpad.
+// 0 bottom, 1 right, 2 left, 3 top, 4-5 L/R (block), 6-7 ZL/ZR (Pamela), 8 select(-), 9 start(+), 12-15 dpad.
 export function mapGamepad(gp) {
   const b = emptyButtons();
   if (!gp || !gp.buttons) return b;
@@ -25,7 +25,8 @@ export function mapGamepad(gp) {
   b.light = p(2);
   b.heavy = p(3);
   b.special = p(1);
-  b.block = p(4) || p(5) || p(6) || p(7);
+  b.block = p(4) || p(5);
+  b.assist = p(6) || p(7);
   b.start = p(9) || p(8);
   // Some non-standard pads report the d-pad as a hat on axis 9.
   if (gp.mapping !== 'standard' && ax.length > 9) {
@@ -50,6 +51,7 @@ const KEYMAP = {
   KeyK: 'heavy', KeyX: 'heavy',
   KeyL: 'special', KeyC: 'special',
   ShiftLeft: 'block', ShiftRight: 'block', KeyI: 'block', KeyV: 'block',
+  KeyO: 'assist', KeyU: 'assist', KeyB: 'assist',
   Enter: 'start', Escape: 'start', KeyP: 'start',
 };
 
