@@ -2,20 +2,20 @@
 // Actor ids used by the cutscene scene: goose, toerna, nathan, or an opponent id.
 
 export const INTRO = {
-  stage: 'bucket',
+  stage: 'groningen',
   music: 'title',
   actors: { goose: { x: 330, facing: 1 }, toerna: { x: 560, facing: -1, freed: true } },
   lines: [
     { who: 'narrator', text: 'Groningen. A perfectly normal evening.' },
-    { who: 'narrator', text: 'Two silly geese are sharing a bucket of chicken at the Bucket Palace.' },
+    { who: 'narrator', text: 'Two silly geese are walking along the canal, on their way to the Bucket Palace. Again.' },
     { who: 'toerna', text: 'Happy almost-8-months, silly goose.' },
-    { who: 'goose', text: 'Happy almost-8-months, silly goose.' },
-    { who: 'narrator', text: 'Suddenly, the lights flicker. The colours start to fade...', do: 'grey' },
+    { who: 'goose', text: 'Happy almost-8-months, silly goose. Hold on, one more TikTok...' },
+    { who: 'narrator', text: 'Suddenly, the street lights flicker. The colours start to fade...', do: 'grey' },
     { who: 'nathan', text: 'What are you two doing?', do: 'nathan' },
     { who: 'toerna', text: 'Nathan.' },
     { who: 'nathan', text: 'Exactly.' },
     { who: 'nathan', text: 'I am Evil Nathan, Lord of Nothing. And I am taking EVERYTHING you love.' },
-    { who: 'narrator', text: 'The bucket. The sweatpants. The bow collection. And...', do: 'shake' },
+    { who: 'narrator', text: 'The sweatpants. The bow collection. Even the iPhone, now filled with cursed AI slop. And...', do: 'shake' },
     { who: 'goose', text: 'TOERNA!', do: 'kidnap' },
     { who: 'nathan', text: 'Bring them to the Void! Muahaha!', do: 'nathanLeave' },
     { who: 'narrator', text: 'Silence. Then one single, furious honk.', do: 'color' },

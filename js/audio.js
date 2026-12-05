@@ -18,6 +18,7 @@ export function unlock() {
       master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
       musicGain = ctx.createGain(); musicGain.gain.value = 0.45; musicGain.connect(master);
       sfxGain = ctx.createGain(); sfxGain.gain.value = 0.8; sfxGain.connect(master);
+      loadClips();
     }
     if (ctx.state === 'suspended') ctx.resume();
     // iOS needs a sound started inside the gesture.
@@ -209,6 +210,29 @@ export function sfx(name) {
   }
 }
 
+// Real recorded clips (loaded once audio is unlocked). Falls back to synth when missing.
+const CLIPS = { patryk: 'assets/sfx/patryk.mp3' };
+const clipBufs = {};
+let clipsLoading = false;
+function loadClips() {
+  if (clipsLoading || !ctx) return;
+  clipsLoading = true;
+  for (const [k, url] of Object.entries(CLIPS)) {
+    fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      .then((ab) => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)))
+      .then((buf) => { clipBufs[k] = buf; })
+      .catch(() => { /* keep the synth fallback */ });
+  }
+}
+function playClip(name, gain = 1.3) {
+  const buf = clipBufs[name];
+  if (!ctx || muted || !buf) return false;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const g = ctx.createGain(); g.gain.value = gain;
+  src.connect(g); g.connect(sfxGain); src.start();
+  return true;
+}
+
 // Tries the device's own voice for a real shout; the synth version always plays as a backup layer.
 function shout(text, opts = {}) {
   try {
@@ -225,7 +249,7 @@ function shout(text, opts = {}) {
 
 export function special(id) {
   switch (id) {
-    case 'patryk': sfx('patryk'); shout('Patryk!', { pitch: 2, rate: 1.1, lang: 'pl' }); break;
+    case 'patryk': if (!playClip('patryk')) { sfx('patryk'); shout('Patryk!', { pitch: 2, rate: 1.1, lang: 'pl' }); } break;
     case 'jasper': sfx('jasper'); break;
     case 'stomp': case 'groundpound': case 'bellybump': sfx('grunt'); break;
     case 'popquiz': sfx('quiz'); break;

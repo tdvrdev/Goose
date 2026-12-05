@@ -252,7 +252,7 @@ function humanoid(ctx, f, p, t, o) {
   if (o.backHand) o.backHand(ctx, backArm[0], backArm[1], a1, t, p);
   else mitten(ctx, backArm[0], backArm[1], a1, o.skin);
   // neck
-  line(ctx, 2, shoulderY - 4, 3 + p.reach * 6, shoulderY - H * 0.06, 12, INK); line(ctx, 2, shoulderY - 4, 3 + p.reach * 6, shoulderY - H * 0.06, 8, o.skin);
+  if (!o.noNeck) { line(ctx, 2, shoulderY - 4, 3 + p.reach * 6, shoulderY - H * 0.06, 12, INK); line(ctx, 2, shoulderY - 4, 3 + p.reach * 6, shoulderY - H * 0.06, 8, o.skin); }
   // torso
   o.torso(ctx, H, squash, t, p);
   if (!o.noTorsoShade) {
@@ -477,49 +477,88 @@ const LOOKS = {
     },
   },
   nathan: {
-    h: 175, legs: '#000', sleeve: '#2b1d3d', sleeveDark: '#21162f', skin: '#3d2a55', noLegs: true,
+    h: 175, legs: '#000', sleeve: '#2b1d3d', sleeveDark: '#21162f', skin: '#3d2a55', noLegs: true, noNeck: true, noTorsoShade: true, armW: 12,
     torso(ctx, H, s, t) {
-      const top = -H * 0.86 * s;
-      ctx.beginPath(); ctx.moveTo(-28, top);
-      ctx.quadraticCurveTo(-48, -H * 0.4, -44, -6);
-      for (let i = 0; i <= 8; i++) ctx.lineTo(-44 + i * 11, -6 - (i % 2 ? 0 : 14) - Math.sin(t * 6 + i) * 6);
-      ctx.quadraticCurveTo(48, -H * 0.4, 28, top); ctx.closePath();
-      const g = ctx.createLinearGradient(0, top, 0, 0); g.addColorStop(0, '#2b1d3d'); g.addColorStop(1, 'rgba(20,10,30,0.2)');
-      ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#9b6bff'; ctx.lineWidth = 2; ctx.stroke();
-      // cloak folds and clasp chain
-      ctx.strokeStyle = 'rgba(155,107,255,0.35)'; ctx.lineWidth = 2;
-      for (const fx of [-18, -4, 12]) { ctx.beginPath(); ctx.moveTo(fx, top + 10); ctx.quadraticCurveTo(fx + 6, -H * 0.4, fx - 4, -20); ctx.stroke(); }
-      ctx.strokeStyle = '#c9b8ff'; ctx.lineWidth = 1.5; ctx.beginPath();
-      for (let i = 0; i < 7; i++) ctx.arc(-18 + i * 6, top + 8 + Math.sin(i) * 2, 2.5, 0, Math.PI * 2);
-      ctx.stroke();
+      const top = -H * 0.84 * s;
+      // one flowing cloak: rounded shoulders, widening to a soft wavy hem
+      const cloak = () => {
+        ctx.beginPath();
+        ctx.moveTo(-14, top - 8);
+        ctx.bezierCurveTo(-36, top - 8, -44, top + 8, -44, top + 34);
+        ctx.bezierCurveTo(-48, -H * 0.35, -54, -H * 0.15, -50, -10);
+        for (let i = 0; i < 5; i++) {
+          const x0 = -50 + i * 20, w = Math.sin(t * 3 + i * 1.3) * 4;
+          ctx.quadraticCurveTo(x0 + 10, -24 + w, x0 + 20, -8 + (i % 2) * 4);
+        }
+        ctx.bezierCurveTo(54, -H * 0.15, 48, -H * 0.35, 44, top + 34);
+        ctx.bezierCurveTo(44, top + 8, 36, top - 8, 14, top - 8);
+        ctx.closePath();
+      };
+      cloak();
+      const g = ctx.createLinearGradient(0, top, 0, 0);
+      g.addColorStop(0, '#2e2042'); g.addColorStop(0.7, '#1c1229'); g.addColorStop(1, '#120a1c');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.shadowColor = '#9b6bff'; ctx.shadowBlur = 10; ctx.strokeStyle = '#9b6bff'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.shadowBlur = 0;
+      // soft folds
+      ctx.save(); cloak(); ctx.clip();
+      ctx.strokeStyle = 'rgba(155,107,255,0.22)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (const fx of [-26, -8, 10, 28]) { ctx.beginPath(); ctx.moveTo(fx * 0.5, top + 26); ctx.quadraticCurveTo(fx * 1.1, -H * 0.4, fx * 1.25, -16); ctx.stroke(); }
+      // the hem dissolves into nothing
+      const fade = ctx.createLinearGradient(0, -50, 0, 0); fade.addColorStop(0, 'rgba(10,4,18,0)'); fade.addColorStop(1, 'rgba(155,107,255,0.35)');
+      ctx.fillStyle = fade; ctx.fillRect(-60, -50, 120, 50);
+      ctx.restore();
+      // clasp
+      ellipse(ctx, 0, top + 8, 6, 6, '#c9b8ff', 0, '#5a3d85', 2);
+      ellipse(ctx, 0, top + 8, 2.5, 2.5, '#9b6bff', 0, null);
+      // glowing emblem
       ctx.save(); ctx.scale(FACING, 1);
-      ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 10;
-      ctx.font = 'bold 34px Fredoka, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#9b6bff';
-      ctx.fillText('N', 0, -H * 0.55 * s); ctx.restore();
-      ctx.fillStyle = 'rgba(200,180,255,0.25)';
-      for (let i = 0; i < 14; i++) ctx.fillRect(-30 + ((i * 37 + t * 300) % 60), top + ((i * 53 + t * 210) % (H * 0.8)), 6, 2);
-      // nothingness particles drifting up
-      for (let i = 0; i < 8; i++) {
-        const k = (t * 0.5 + i / 8) % 1;
-        ctx.fillStyle = `rgba(155,107,255,${0.6 * (1 - k)})`;
-        ctx.fillRect(-40 + i * 11 + Math.sin(t * 2 + i) * 6, -10 - k * H * 0.9, 3, 3);
+      ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 14;
+      ctx.font = 'bold 30px Fredoka, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#b48cff';
+      ctx.fillText('N', 0, -H * 0.5 * s); ctx.restore();
+      // nothingness motes drifting up from the hem
+      for (let i = 0; i < 9; i++) {
+        const k = (t * 0.45 + i / 9) % 1;
+        ctx.globalAlpha = 0.7 * (1 - k);
+        ellipse(ctx, -44 + i * 11 + Math.sin(t * 2 + i) * 6, -6 - k * H * 0.5, 2.2 - k, 2.2 - k, '#c77dff', 0, null);
       }
+      ctx.globalAlpha = 1;
     },
     head(ctx, x, y, t, p, f) {
-      ctx.beginPath(); ctx.moveTo(x - 26, y + 18); ctx.quadraticCurveTo(x - 30, y - 36, x, y - 42); ctx.quadraticCurveTo(x + 30, y - 36, x + 26, y + 18); ctx.closePath();
-      const hg = ctx.createLinearGradient(x, y - 42, x, y + 18); hg.addColorStop(0, '#3a2754'); hg.addColorStop(1, '#140b20');
-      ctx.fillStyle = hg; ctx.fill(); ctx.strokeStyle = '#9b6bff'; ctx.lineWidth = 2; ctx.stroke();
-      ellipse(ctx, x, y - 2, 17, 20, '#05020a', 0, null);
-      const glow = f.flash > 0 ? '#fff' : '#c77dff';
-      ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 12;
-      ellipse(ctx, x - 6, y - 4, 4.5, 2.5, glow, -0.25, null); ellipse(ctx, x + 8, y - 4, 4.5, 2.5, glow, 0.25, null);
+      // hood that drapes into the cloak (no hard bottom edge)
+      const hood = () => {
+        ctx.beginPath();
+        ctx.moveTo(x - 30, y + 26);
+        ctx.bezierCurveTo(x - 34, y - 10, x - 24, y - 44, x + 2, y - 44);
+        ctx.bezierCurveTo(x + 26, y - 44, x + 34, y - 12, x + 30, y + 26);
+        ctx.quadraticCurveTo(x, y + 34, x - 30, y + 26);
+        ctx.closePath();
+      };
+      hood();
+      const hg = ctx.createLinearGradient(x, y - 44, x, y + 30); hg.addColorStop(0, '#3a2754'); hg.addColorStop(1, '#22172f');
+      ctx.fillStyle = hg; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(155,107,255,0.25)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x - 4, y - 40); ctx.quadraticCurveTo(x - 20, y - 20, x - 22, y + 20); ctx.stroke(); ctx.restore();
+      // outline only on the top arc, so the hood melts into the shoulders
+      ctx.beginPath(); ctx.moveTo(x - 30, y + 22); ctx.bezierCurveTo(x - 34, y - 10, x - 24, y - 44, x + 2, y - 44); ctx.bezierCurveTo(x + 26, y - 44, x + 34, y - 12, x + 30, y + 22);
+      ctx.shadowColor = '#9b6bff'; ctx.shadowBlur = 10; ctx.strokeStyle = '#9b6bff'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.shadowBlur = 0;
+      // the face is a soft void
+      const vg = ctx.createRadialGradient(x + 2, y - 2, 2, x + 2, y - 2, 22);
+      vg.addColorStop(0, '#000'); vg.addColorStop(0.75, '#06020c'); vg.addColorStop(1, 'rgba(6,2,12,0)');
+      ctx.fillStyle = vg; ctx.beginPath(); ctx.ellipse(x + 2, y - 2, 19, 22, 0, 0, Math.PI * 2); ctx.fill();
+      const glow = f.flash > 0 ? '#fff' : '#d4b3ff';
+      const blink = (t % 4.3) < 0.1 ? 0.3 : 1;
+      ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 14;
+      ellipse(ctx, x - 5, y - 4, 4.5, 2.3 * blink, glow, -0.25, null); ellipse(ctx, x + 9, y - 4, 4.5, 2.3 * blink, glow, 0.25, null);
       ctx.shadowBlur = 0;
-      if (p.cast || p.super) { ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 1, y + 8, 6, 0, Math.PI); ctx.stroke(); }
+      if (p.cast || p.super) { ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 2, y + 8, 6, 0, Math.PI); ctx.stroke(); }
     },
     hand(ctx, x, y, a, t) {
-      ctx.shadowColor = '#9b6bff'; ctx.shadowBlur = 14; ellipse(ctx, x, y, 8, 8, '#3d2a55', 0, '#9b6bff', 2); ctx.shadowBlur = 0;
+      ctx.shadowColor = '#9b6bff'; ctx.shadowBlur = 16;
+      const hg = ctx.createRadialGradient(x, y, 1, x, y, 10); hg.addColorStop(0, '#e2ccff'); hg.addColorStop(1, '#5a3d85');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
       for (let i = 0; i < 3; i++) { const an = t * 5 + i * 2.1; ellipse(ctx, x + Math.cos(an) * 14, y + Math.sin(an) * 14, 2, 2, '#c77dff', 0, null); }
     },
+    backHand(ctx, x, y) { ctx.globalAlpha = 0.8; ellipse(ctx, x, y, 7, 7, '#5a3d85', 0, null); ctx.globalAlpha = 1; },
   },
 };
 
