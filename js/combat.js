@@ -61,6 +61,10 @@ export function resolveMelee(world, a, b) {
     const d = ATTACKS[atk.type];
     const res = applyDamage(world, a, b, d.dmg, d.kb, d.stun, a.x, atk.type);
     if (res === 'hit') applyEffect(world, b, d.effect);
+    if (res === 'hit' && d.launch && !b.launched && b.alive !== false) {
+      b.launched = true; b.vy = d.launch; b.y = Math.max(b.y, 1);
+      world.events.push({ type: 'launch', who: b, x: b.x, y: b.y + b.h * 0.6 });
+    }
     if (atk.type === 'stomp') world.events.push({ type: 'quake', who: a });
   }
 }

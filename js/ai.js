@@ -63,7 +63,8 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
         return sp && !((self.spCd || {})[s.id] > 0) && dist >= sp.range[0] && dist <= sp.range[1];
       });
       const pick = ready.find((s) => rng() < s.rate);
-      if (self.meter >= 100 && dist < 160 && r < 0.5) intent = 'super';
+      if (!foe.onGround && dist < 110 && self.onGround && rng() < p.aggression * 0.7) intent = 'uppercut'; // anti-air
+      else if (self.meter >= 100 && dist < 160 && r < 0.5) intent = 'super';
       else if (pick && self.onGround) { intent = 'special'; specialId = pick.id; }
       else if (dist > p.range + 30) {
         if (rng() < p.projectileRate) intent = 'projectile';
@@ -90,12 +91,14 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
       case 'projectile': pressed.special = b.special = true; intent = 'wait'; break;
       case 'special': b.useSpecial = specialId; intent = 'wait'; break;
       case 'rush': b[toward] = true; pressed.special = b.special = true; intent = 'wait'; break;
+      case 'uppercut': b.down = true; pressed.heavy = b.heavy = true; intent = 'wait'; break;
       case 'super': b.heavy = true; pressed.special = b.special = true; intent = 'wait'; break;
       case 'attack': {
         if (dist > p.range) { b[toward] = true; break; }
         const r = rng();
         if (r < 0.5) pressed.light = b.light = true;
-        else if (r < 0.8) pressed.heavy = b.heavy = true;
+        else if (r < 0.72) pressed.heavy = b.heavy = true;
+        else if (r < 0.82) { b.down = true; pressed.heavy = b.heavy = true; }
         else { b.down = true; pressed.light = b.light = true; }
         intent = rng() < p.aggression * 0.6 ? 'attack' : 'wait';
         timer = Math.max(timer, 0.18);

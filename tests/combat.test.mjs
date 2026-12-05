@@ -211,3 +211,26 @@ test('specials respect their cooldown', () => {
   assert.equal(b.useSpecial('jasper', a, w), false);
   assert.equal(b.useSpecial('patryk', a, w), false, 'not one of its specials');
 });
+
+test('down + heavy is an uppercut that launches the foe, who lands and recovers', () => {
+  const [a, b] = pair(); const w = createWorld();
+  const evs = [];
+  evs.push(...stepFighters(w, a, b, btn({ down: true, heavy: true, pressed: { heavy: true } }), idle(), 1 / 60));
+  let maxY = 0;
+  for (let i = 0; i < 40; i++) { evs.push(...stepFighters(w, a, b, idle(), idle(), 1 / 60)); maxY = Math.max(maxY, b.y); }
+  assert.ok(evs.some((e) => e.type === 'launch'));
+  assert.equal(b.hp, 100 - ATTACKS.uppercut.dmg);
+  assert.ok(maxY > 100 && maxY < 260, `height ${maxY}`);
+  for (let i = 0; i < 120; i++) stepFighters(w, a, b, idle(), idle(), 1 / 60);
+  assert.equal(b.y, 0);
+  assert.equal(b.state, 'idle');
+  assert.equal(b.launched, false);
+});
+
+test('a launched foe cannot be launched again mid-air', () => {
+  const [a, b] = pair(); const w = createWorld();
+  b.launched = true; b.y = 60; b.vy = 0;
+  stepFighters(w, a, b, btn({ down: true, heavy: true, pressed: { heavy: true } }), idle(), 1 / 60);
+  for (let i = 0; i < 12; i++) stepFighters(w, a, b, idle(), idle(), 1 / 60);
+  assert.ok(b.vy <= 0);
+});

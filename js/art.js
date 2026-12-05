@@ -46,6 +46,7 @@ export function poseOf(f) {
     else if (a.type === 'air') { p.reach = phase; p.airPeck = phase; }
     else if (a.type === 'low') { p.reach = phase; p.crouch = 1; }
     else if (a.type === 'heavy') p.heavy = phase;
+    else if (a.type === 'uppercut') { if (a.phase === 'startup') p.crouch = 1; else { p.uppercut = a.phase === 'active' ? 1 : 0.6; p.armsUp = p.uppercut; } }
     else if (a.type === 'dive') p.dive = a.phase === 'recovery' ? 0.4 : phase;
     else if (a.type === 'rush' || a.type === 'bellybump' || a.type === 'defib') { p.heavy = 0.8; p.reach = 0.6; }
     else if (a.type === 'stomp') { p.stomp = a.phase === 'startup' ? 1 : 0; p.armsUp = a.phase === 'startup' ? 0.6 : 0; p.crouch = a.phase === 'active' ? 1 : 0; }
@@ -55,11 +56,18 @@ export function poseOf(f) {
   if (f.state === 'crouch') p.crouch = 1;
   if (f.state === 'walk') p.walk = Math.sin(f.anim * 14);
   if (f.state === 'block' || f.state === 'blockstun') p.block = 1;
-  if (f.state === 'hitstun') p.tilt = -0.35;
+  if (f.state === 'hitstun') p.tilt = -0.28;
+  if (f.launched && !f.onGround) p.spin = -0.5 - clamp01((880 - f.vy) / 1760) * 0.9; // tumbling back after an uppercut
   if (f.state === 'ko') p.ko = clamp01(f.t * 3);
   if (f.state === 'victory') p.win = 1;
   if (!f.onGround) p.air = 1;
   return p;
+}
+
+// Tumbling in the air: rotate the whole figure around its middle.
+function spinTransform(ctx, p, mid) {
+  if (!p.spin) return;
+  ctx.translate(0, -mid); ctx.rotate(p.spin); ctx.translate(0, mid);
 }
 
 // Falls over as one piece: rotate around the feet and rest on the ground.
@@ -80,6 +88,7 @@ function drawGoose(ctx, f, p, t, look) {
 
   ctx.save();
   koTransform(ctx, p, 40);
+  spinTransform(ctx, p, 60);
   ctx.translate(0, -bob);
   ctx.rotate(p.tilt + p.dive * 0.5 + p.airPeck * 0.15);
 
@@ -97,7 +106,7 @@ function drawGoose(ctx, f, p, t, look) {
   const by = -54 * sq;
   const reach = p.reach * 30 + p.heavy * 8 + p.cast * 12 + p.dive * 16;
   const hx = 24 + reach;
-  const hy = (p.crouch ? -90 : -112) + p.reach * 18 + p.airPeck * 14 + p.dive * 30 + (p.win ? -6 : 0);
+  const hy = (p.crouch ? -90 : -112) - (p.uppercut || 0) * 10 + p.reach * 18 + p.airPeck * 14 + p.dive * 30 + (p.win ? -6 : 0);
   const neckMid = [16 + reach * 0.25, (by + hy) / 2 - 4];
   const shapes = (extra) => {
     // body: a plump egg with a perky tail
@@ -147,6 +156,7 @@ function drawGoose(ctx, f, p, t, look) {
   if (p.block) wr = -1.0;
   if (p.win) wr = -2.1 + Math.sin(t * 12) * 0.3;
   if (p.super) wr = -2.3;
+  if (p.uppercut) wr = -2.5 * p.uppercut;
   if (p.air && !p.dive) wr = -0.8 + Math.sin(t * 18) * 0.5;
   if (p.dive) wr = 0.45;
   ctx.rotate(wr);
@@ -205,6 +215,7 @@ function humanoid(ctx, f, p, t, o) {
   const hipY = -H * 0.45 * squash;
   ctx.save();
   koTransform(ctx, p, 34);
+  spinTransform(ctx, p, H * 0.5);
   ctx.rotate(p.dive * 0.5);
   // legs
   if (!o.noLegs) {
@@ -222,7 +233,8 @@ function humanoid(ctx, f, p, t, o) {
     });
   }
   ctx.translate(0, -bob);
-  ctx.rotate(p.tilt);
+  // lean back from the hips, so the upper body stays attached to the legs
+  ctx.translate(0, hipY); ctx.rotate(p.tilt); ctx.translate(0, -hipY);
   const shoulderY = -H * 0.78 * squash;
   const armLen = H * 0.32;
   const reach = Math.max(p.reach, p.heavy, p.cast, p.super, p.dive);

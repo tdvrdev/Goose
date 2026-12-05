@@ -6,6 +6,7 @@ const GRAVITY = 2200;
 export const ATTACKS = {
   light: { startup: 0.06, active: 0.09, recovery: 0.13, dmg: 6, range: 78, yLow: 40, yHigh: 120, kb: 160, stun: 0.28 },
   heavy: { startup: 0.15, active: 0.1, recovery: 0.26, dmg: 12, range: 98, yLow: 20, yHigh: 110, kb: 320, stun: 0.42 },
+  uppercut: { startup: 0.12, active: 0.1, recovery: 0.42, dmg: 13, range: 82, yLow: 20, yHigh: 170, kb: 140, stun: 0.6, launch: 880 },
   low: { startup: 0.08, active: 0.09, recovery: 0.18, dmg: 7, range: 90, yLow: 0, yHigh: 45, kb: 120, stun: 0.3 },
   air: { startup: 0.05, active: 0.16, recovery: 0.1, dmg: 8, range: 70, yLow: -30, yHigh: 80, kb: 200, stun: 0.32 },
   dive: { startup: 0.06, active: 0.9, recovery: 0.18, dmg: 11, range: 72, yLow: -40, yHigh: 70, kb: 300, stun: 0.45 },
@@ -71,6 +72,7 @@ export class Fighter {
     this.dizzy = 0;
     this.stunned = 0;
     this.stunImmune = 0;
+    this.launched = false;
     this.slow = 0;
     this.t = 0; // time in current state, for animation
     this.anim = 0; // global anim clock
@@ -180,7 +182,7 @@ export class Fighter {
       }
     }
     if (!this.onGround && (P.light || P.heavy)) { this.startAttack(P.heavy ? 'dive' : 'air'); return; }
-    if (P.heavy) { this.startAttack('heavy'); return; }
+    if (P.heavy) { this.startAttack(b.down ? 'uppercut' : 'heavy'); return; }
     if (P.light) { this.startAttack(b.down ? 'low' : 'light'); return; }
 
     if (!this.onGround) { this.applyPhysics(dt, false); return; }
@@ -283,6 +285,7 @@ export class Fighter {
       if (this.y <= 0) {
         this.y = 0; this.vy = 0;
         if (this.state === 'jump') this.setState('idle');
+        if (this.launched) { this.launched = false; this.vx *= 0.3; if (this.state === 'hitstun') this.stun = Math.max(this.stun, 0.35); }
         if (this.attack && this.attack.type === 'air') { this.attack = null; this.setState('idle'); }
         if (this.attack && this.attack.type === 'dive') { this.attack.phase = 'recovery'; this.attack.t = 0; this.vx = 0; this.landed = 0.2; }
         if (this.attack && this.attack.type === 'pound' && this.attack.launched && this.attack.phase === 'active') { this.attack.phase = 'recovery'; this.attack.t = 0; this.vx = 0; this.pendingQuake = true; }

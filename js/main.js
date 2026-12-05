@@ -169,11 +169,12 @@ function HowToScene() {
         const x = 70 + i * 285;
         outlined(c, title, x, 140, 24, '#9b6bff', 'rgba(0,0,0,0)', 'left', 0);
         c.font = font(19); c.fillStyle = '#2a1f2d'; c.textAlign = 'left';
-        lines.forEach((l, j) => c.fillText(l, x, 175 + j * 29));
+        lines.forEach((l, j) => c.fillText(l, x, 172 + j * 27));
       });
-      c.font = font(18); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
-      c.fillText('In the air: peck = air peck, slap = DIVE BOMB.  Forward + HONK = Goose Rush.  Full meter: SLAP + HONK = SUPER.', 480, 420);
-      c.fillText('Down + peck = low peck.  Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 450);
+      c.font = font(16); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
+      c.fillText('Down + peck = low peck.   Down + slap = UPPERCUT.   Forward + HONK = Goose Rush.', 480, 405);
+      c.fillText('In the air: peck = air peck, slap = DIVE BOMB.   Full meter: SLAP + HONK = SUPER.', 480, 430);
+      c.fillText('Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 455);
       c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText('Press anything to go back', 480, 495); c.globalAlpha = 1;
     },
   };
@@ -446,6 +447,7 @@ function FightScene(index) {
           const line = SPECIAL_LINES[e.id];
           if (line) say('p2', line[Math.floor(Math.random() * line.length)], 1.8);
         }
+        if (e.type === 'launch') { shake = Math.max(shake, 0.3); audio.sfx('heavyhit'); audio.sfx('whoosh'); parts.push({ type: 'word', text: 'UPPERCUT!', x: e.who.x, y: GROUND - e.who.h - 30, vx: 0, vy: -70, life: 0.9, t: 0, size: 34, color: '#ff9f1c' }); }
         if (e.type === 'quake') { shake = Math.max(shake, 0.45); audio.sfx('heavyhit'); for (let i = 0; i < 8; i++) parts.push({ type: 'spark', x: e.who.x + (Math.random() - 0.5) * 140, y: GROUND - 4, vx: (Math.random() - 0.5) * 300, vy: -150 - Math.random() * 200, life: 0.6, t: 0, size: 6 + Math.random() * 5, color: '#c9b79c' }); }
         if (e.type === 'teleport') { flash = 0.25; flashColor = '#9b6bff'; audio.sfx('whoosh'); }
         if (e.type === 'dizzy' && e.who === p1) say('p1', 'My ears!! Who listens to this?!', 2);
@@ -737,6 +739,7 @@ async function boot() {
   if (s === 'fight') go(FightScene(+(qs.get('stage') || 0)));
   else if (s === 'stage') startStage(+(qs.get('stage') || 0));
   else if (s === 'title') go(TitleScene());
+  else if (s === 'howto') go(HowToScene());
   else if (s === 'intro') go(CutsceneScene({ ...INTRO, onDone: () => startStage(0) }));
   else if (s === 'ending') go(CutsceneScene({ ...ENDING, onDone: () => go(MemoriesScene(true)) }));
   else if (s === 'memories') go(MemoriesScene());
