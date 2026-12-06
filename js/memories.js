@@ -13,11 +13,20 @@ export const MEMORIES = {
     { label: '', caption: '', photo: 'assets/memories/martini.jpg', special: true, stamp: 'SILLY GOOSE OF THE YEAR' },
   ],
   message: 'Hi my cutie baby,\n\n'
-    + 'Eight months is a really long time, but every single day I stay with you, I\'m so happy that you are mine.\n\n'
-    + 'You can be such a silly goose, or a very angry little kitten, but as long as we talk it out and hug a lot, '
-    + 'there is no storm we can\'t get through, and no bad day that one of your hugs can\'t fix.\n\n'
-    + 'I love you, and you love me. If we keep going day by day, we will become the most loving little family.\n\n'
-    + 'Here\'s to eight months, and to all the months still to come.',
+    + 'Eight months is a really long time,\n'
+    + 'but every day I stay with you,\n'
+    + 'I\'m so happy that you\'re mine.\n\n'
+    + 'You can be such a silly goose,\n'
+    + 'or an angry little kitten too,\n'
+    + 'but as long as we talk it out and hug a lot,\n'
+    + 'there is nothing we can\'t get through.\n\n'
+    + 'Your hugs can fix my hardest day,\n'
+    + 'your laugh makes all the grey go away.\n\n'
+    + 'I love you, and you love me,\n'
+    + 'and if we keep going day by day,\n'
+    + 'we\'ll become such a loving family.\n\n'
+    + 'Here\'s to eight months, and so many more,\n'
+    + 'my silly goose, the one I adore.',
   from: 'Toerna',
   signoff: 'Happy 8 months, silly goose',
 };
