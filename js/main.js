@@ -652,7 +652,7 @@ function LoseScene(index) {
 // ---------- Memories (HTML overlay so photos look sharp) ----------
 function MemoriesScene(firstTime = false) {
   const el = document.getElementById('memories');
-  const pages = [...MEMORIES.moments.map((m) => ({ type: 'month', ...m })), { type: 'message' }];
+  const pages = [...MEMORIES.moments.map((m) => ({ type: 'month', ...m })), { type: 'letter' }, { type: 'message' }];
   let i = -1; // -1 = intro page
   const parts = [];
   function stopVideo() {
@@ -687,13 +687,18 @@ function MemoriesScene(firstTime = false) {
       } else ph.classList.add('empty');
       card.appendChild(ph);
       if (m.stamp) { const st = document.createElement('div'); st.className = 'mem-stamp'; st.textContent = m.stamp; card.appendChild(st); spawnConfetti(parts, 60); audio.sfx('bighonk'); }
-      const cap = document.createElement('div'); cap.className = 'mem-caption';
-      cap.innerHTML = `<div class="mem-month">${esc(m.label)}</div><div class="mem-text">${esc(m.caption)}</div>`;
-      card.appendChild(cap);
+      if (m.label || m.caption) {
+        const cap = document.createElement('div'); cap.className = 'mem-caption';
+        cap.innerHTML = `<div class="mem-month">${esc(m.label)}</div><div class="mem-text">${esc(m.caption)}</div>`;
+        card.appendChild(cap);
+      }
       body.appendChild(card);
       counter.textContent = `${i + 1} / ${MEMORIES.moments.length}`;
+    } else if (pages[i].type === 'letter') {
+      body.innerHTML = `<div class="mem-message mem-letter"><p class="msg">${esc(MEMORIES.message).replace(/\n/g, '<br>')}</p><p class="from">— ${esc(MEMORIES.from)}</p></div>`;
+      counter.textContent = '';
     } else {
-      body.innerHTML = `<div class="mem-message"><p class="msg">${esc(MEMORIES.message).replace(/\n/g, '<br>')}</p><p class="from">— ${esc(MEMORIES.from)}</p><h1>${esc(MEMORIES.signoff)}</h1><button class="mem-done">Back to the start</button></div>`;
+      body.innerHTML = `<div class="mem-message"><h1>${esc(MEMORIES.signoff)}</h1><button class="mem-done">Back to the start</button></div>`;
       body.querySelector('.mem-done').addEventListener('click', finish);
       counter.textContent = '';
       spawnConfetti(parts, 120);
