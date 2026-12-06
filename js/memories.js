@@ -5,7 +5,7 @@ export const MEMORIES = {
   intro: 'Before you go... let\'s look back at some of our favourite moments.',
   moments: [
     { label: 'Groningen, golden hour', caption: 'You stopped to look at the sky. I stopped to look at you.', photo: 'assets/memories/canal.jpg' },
-    { label: 'Fit check', caption: 'Peace sign, fluffy hood, zero hesitation. Main character energy.', photo: 'assets/memories/street.jpg' },
+    { label: '', caption: 'Main character energy.', photo: 'assets/memories/street.jpg' },
     { label: 'Shopping mission', caption: 'Two silly geese, one very serious shopping trip. We bought nothing we needed.', photo: 'assets/memories/shop-selfie.jpg' },
     { label: 'Our IKEA date', caption: 'Walking through fake living rooms with you. Honestly one of my favourite dates ever.', photo: 'assets/memories/ikea.jpg' },
     { label: 'Sunset by the tracks', caption: 'Pretty sky. Prettier company.', photo: 'assets/memories/sunset-train.jpg' },
