@@ -26,6 +26,11 @@ export function unlock() {
   } catch { /* audio is optional */ }
 }
 
+export function duckMusic(on) {
+  if (!ctx || !musicGain) return;
+  musicGain.gain.setTargetAtTime(on ? 0.0001 : 0.45, ctx.currentTime, 0.15);
+}
+
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; }
 export function isMuted() { return muted; }
 

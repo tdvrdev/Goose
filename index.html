@@ -59,6 +59,10 @@
   .mem-card { background: #fff; border: 4px solid var(--ink); border-radius: 14px; padding: 14px 14px 10px; height: 100%; max-height: 500px; display: flex; flex-direction: column; transform: rotate(-1.5deg); box-shadow: 0 10px 0 rgba(42,31,45,.25); animation: pop .4s ease; max-width: 100%; }
   .mem-photo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #ffe1ec; border-radius: 6px; overflow: hidden; }
   .mem-photo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mem-photo video { max-width: 100%; max-height: 100%; display: block; background: #000; }
+  .mem-card.special { border-color: #c9a227; box-shadow: 0 0 0 6px #ffd166, 0 10px 0 rgba(42,31,45,.25); transform: rotate(1.5deg); position: relative; }
+  .mem-stamp { position: absolute; top: 18px; right: -14px; transform: rotate(12deg); background: #ff5c8a; color: #fff; border: 3px solid var(--ink); border-radius: 10px; padding: 6px 12px; font: 700 clamp(13px, 2vw, 18px) Fredoka, system-ui, sans-serif; box-shadow: 0 4px 0 rgba(42,31,45,.3); animation: stamp .5s .25s both cubic-bezier(.2,1.6,.4,1); }
+  @keyframes stamp { from { transform: rotate(12deg) scale(2.4); opacity: 0; } to { transform: rotate(12deg) scale(1); opacity: 1; } }
   .mem-photo.empty { aspect-ratio: 4 / 3; min-width: 300px; background: repeating-linear-gradient(45deg, #ffe1ec, #ffe1ec 14px, #ffd2e2 14px, #ffd2e2 28px); }
   .mem-caption { padding: 10px 6px 2px; text-align: center; }
   .mem-month { font-weight: 700; color: var(--pink); font-size: 18px; }

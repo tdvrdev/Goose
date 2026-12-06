@@ -652,11 +652,16 @@ function LoseScene(index) {
 // ---------- Memories (HTML overlay so photos look sharp) ----------
 function MemoriesScene(firstTime = false) {
   const el = document.getElementById('memories');
-  const pages = [...MEMORIES.months.map((m) => ({ type: 'month', ...m })), { type: 'message' }];
+  const pages = [...MEMORIES.moments.map((m) => ({ type: 'month', ...m })), { type: 'message' }];
   let i = -1; // -1 = intro page
   const parts = [];
+  function stopVideo() {
+    const v = el.querySelector('video');
+    if (v) { v.pause(); audio.duckMusic(false); }
+  }
   function render() {
     const body = el.querySelector('.mem-body');
+    stopVideo();
     body.innerHTML = '';
     const counter = el.querySelector('.mem-count');
     if (i === -1) {
@@ -664,19 +669,29 @@ function MemoriesScene(firstTime = false) {
       counter.textContent = '';
     } else if (pages[i].type === 'month') {
       const m = pages[i];
-      const card = document.createElement('div'); card.className = 'mem-card';
+      const card = document.createElement('div'); card.className = 'mem-card' + (m.special ? ' special' : '');
       const ph = document.createElement('div'); ph.className = 'mem-photo';
-      if (m.photo) {
+      if (m.video) {
+        const v = document.createElement('video');
+        v.src = m.video; if (m.poster) v.poster = m.poster;
+        v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+        v.addEventListener('play', () => audio.duckMusic(true));
+        v.addEventListener('pause', () => audio.duckMusic(false));
+        v.addEventListener('ended', () => audio.duckMusic(false));
+        ph.appendChild(v);
+        v.play().catch(() => { /* needs a tap on some devices */ });
+      } else if (m.photo) {
         const img = new Image(); img.alt = m.label; img.src = m.photo;
         img.onerror = () => { ph.classList.add('empty'); img.remove(); };
         ph.appendChild(img);
       } else ph.classList.add('empty');
       card.appendChild(ph);
+      if (m.stamp) { const st = document.createElement('div'); st.className = 'mem-stamp'; st.textContent = m.stamp; card.appendChild(st); spawnConfetti(parts, 60); audio.sfx('bighonk'); }
       const cap = document.createElement('div'); cap.className = 'mem-caption';
       cap.innerHTML = `<div class="mem-month">${esc(m.label)}</div><div class="mem-text">${esc(m.caption)}</div>`;
       card.appendChild(cap);
       body.appendChild(card);
-      counter.textContent = `${i + 1} / ${MEMORIES.months.length}`;
+      counter.textContent = `${i + 1} / ${MEMORIES.moments.length}`;
     } else {
       body.innerHTML = `<div class="mem-message"><p class="msg">${esc(MEMORIES.message).replace(/\n/g, '<br>')}</p><p class="from">— ${esc(MEMORIES.from)}</p><h1>${esc(MEMORIES.signoff)}</h1><button class="mem-done">Back to the start</button></div>`;
       body.querySelector('.mem-done').addEventListener('click', finish);
@@ -688,7 +703,7 @@ function MemoriesScene(firstTime = false) {
     el.querySelector('.mem-next').style.visibility = i < pages.length - 1 ? 'visible' : 'hidden';
   }
   function move(d) { const n = Math.max(-1, Math.min(pages.length - 1, i + d)); if (n !== i) { i = n; audio.sfx('select'); render(); } }
-  function finish() { save.finished = true; save.stage = 0; persist(); el.classList.remove('show'); go(TitleScene()); }
+  function finish() { stopVideo(); save.finished = true; save.stage = 0; persist(); el.classList.remove('show'); go(TitleScene()); }
   const onPrev = () => move(-1), onNext = () => move(1);
   return {
     enter() {
@@ -698,7 +713,7 @@ function MemoriesScene(firstTime = false) {
       el.querySelector('.mem-next').onclick = onNext;
       render();
     },
-    exit() { el.classList.remove('show'); },
+    exit() { stopVideo(); el.classList.remove('show'); },
     update(dt, b) {
       updateParts(parts, dt);
       if (b.pressed.right || b.pressed.light) { if (i === pages.length - 1 && b.pressed.light) finish(); else move(1); }
