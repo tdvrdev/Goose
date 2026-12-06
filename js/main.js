@@ -281,8 +281,8 @@ const SPECIAL_LINES = {
   stomp: ['Minimum wage. MAXIMUM STOMP.', 'This is my cardio for the week.'],
   groundpound: ['Fresh out of the fryer!', 'Lunch break is OVER!'],
   bellybump: ['Make way, I have three orders waiting!', 'Coming through, hot oil!'],
-  popquiz: ['Pop quiz! Define "opportunity cost". Too late!'],
-  marketcrash: ['The market is CRASHING! Literally!'],
+  popquiz: ['Overhoring! In het Nederlands!', 'Vraag 1: wat is "gezellig"? Te laat!'],
+  marketcrash: ['De markt CRASHT! Letterlijk!'],
   monologue: ['*takes a deep breath* Let me tell you about my feelings...'],
   defib: ['CLEAR!'],
   teleport: ['Behind you. Nothing personal.'],
@@ -306,6 +306,7 @@ function FightScene(index) {
   const seenSpecials = new Set();
   let idleSaid = false;
   let climax = null, climaxDone = false, sillyMode = false;
+  let superFx = null, slowmo = 0;
   let finisher = null;
   const extra = { detective: opp.stage === 'hospital' };
 
@@ -340,7 +341,7 @@ function FightScene(index) {
     const c = climax; c.t += dt;
     p1.anim += dt; p2.anim += dt;
     if (c.stage === 'enough') {
-      p2.attack = { type: 'super', phase: 'startup', t: 0 };
+      p2.attack = { type: 'super', phase: 'startup', t: 0, fx: true };
       if (c.t > 1.8) { c.stage = 'title'; c.t = 0; setGrey(true); flash = 0.4; flashColor = '#000'; shake = 1; audio.sfx('heavyhit'); audio.sfx('ko'); p1.hp = Math.max(1, Math.round(p1.maxHp * 0.08)); ghost[0] = p1.hp / p1.maxHp; p1.setState('ko'); p2.attack = null; }
     } else if (c.stage === 'title') {
       if (c.t > 2.2) { c.stage = 'despair'; c.t = 0; }
@@ -375,7 +376,7 @@ function FightScene(index) {
       p2.flash = 0; p2.state = 'hitstun'; p2.stun = 1;
       if ((b.pressed.special || b.pressed.light || b.pressed.heavy || f.tapped) && f.t > 0.6) {
         f.done = true; f.t = 0;
-        p1.attack = { type: 'super', phase: 'active', t: 0, cast: true, hasHit: true };
+        p1.attack = { type: 'super', phase: 'active', t: 0, cast: true, hasHit: true, fx: true };
         audio.sfx('bighonk'); shake = 1.2; flash = 0.6; flashColor = '#ff5c8a';
         f.rings = [];
       }
@@ -419,10 +420,35 @@ function FightScene(index) {
       if (climax) { updateClimax(dt, b); return; }
       if (finisher) { updateFinisher(dt, b); return; }
 
+      // Super move: freeze for a cut-in, then a giant honk beam, then slow motion on impact.
+      if (superFx) {
+        superFx.t += dt;
+        if (superFx.phase === 'cutin') {
+          superFx.who.anim += dt;
+          if (superFx.t >= 1.0) { superFx.phase = 'beam'; superFx.t = 0; shake = 0.6; flash = 0.2; flashColor = '#fff'; audio.sfx('bighonk'); }
+          return;
+        }
+        if (superFx.t > 1.1) superFx = null;
+      }
+      if (slowmo > 0) { slowmo -= dt; dt *= 0.3; }
+
       const b2 = match.phase === 'fight' ? ai.decide(p2, p1, dt, match.world) : { ...emptyButtons(), pressed: {} };
       const evs = match.update(dt, match.phase === 'fight' ? b : { ...emptyButtons(), pressed: {} }, b2);
 
+      for (const f of [p1, p2]) {
+        if (f.attack && f.attack.type === 'super' && !f.attack.fx) {
+          f.attack.fx = true;
+          superFx = { phase: 'cutin', t: 0, who: f };
+          audio.sfx('powerup'); audio.sfx('nathan');
+          match.world.projectiles = [];
+        }
+      }
       for (const e of evs) {
+        if ((e.type === 'hit' || e.type === 'block') && e.kind === 'super') {
+          slowmo = e.type === 'hit' ? 0.55 : 0.2; shake = 1; flash = 0.35; flashColor = '#ffd1e0';
+          spawnConfetti(parts, 50);
+          parts.push({ type: 'word', text: e.attacker === p1 ? 'MEGA HONK!' : 'OUCH!!', x: e.x, y: GROUND - e.y - 60, vx: 0, vy: -40, life: 1.4, t: 0, size: 58, color: '#ff5c8a' });
+        }
         if (e.type === 'fight') { showBanner(isNathan ? 'FINAL ROUND' : 'FIGHT!'); audio.sfx('honk'); }
         if (e.type === 'hit' || e.type === 'block') {
           const heavy = e.dmg >= 12;
@@ -501,6 +527,7 @@ function FightScene(index) {
         }
         if (finisher.t < 1.5) outlined(c, 'HOOOOONK!', p1.x + 140 + finisher.t * 200, GROUND - 330, 54, '#fff', '#ff2d7a', 'center', 10);
       }
+      if (superFx && superFx.phase === 'beam') drawSuperBeam(c);
       drawParts(c, parts);
       for (const bb of bubbles) {
         if (bb.who === 'p1') bubble(c, p1.x, GROUND - p1.y - p1.h - 10, bb.text, '#fff');
@@ -511,6 +538,7 @@ function FightScene(index) {
       drawHUD(c, match, ghost, T, { silly: sillyMode, infinite: isNathan, touch: isTouch() });
       drawPamelaIcon(c, p1);
       if (bannerText && bannerT < 1.4) banner(c, bannerText, bannerT, bannerColor, bannerText.length > 12 ? 52 : 84);
+      if (superFx && superFx.phase === 'cutin') drawSuperCutin(c);
       if (climax) drawClimax(c);
       if (finisher && !finisher.done && finisher.t > 0.6) {
         c.globalAlpha = 0.6 + Math.sin(T * 8) * 0.4;
@@ -521,6 +549,55 @@ function FightScene(index) {
       c.restore();
     },
   };
+
+  function drawSuperCutin(c) {
+    const f = superFx.who, t = superFx.t, mine = f === p1;
+    const col = mine ? '#ff5c8a' : '#9b6bff', col2 = mine ? '#ffd166' : '#33e0ff';
+    const inT = Math.min(1, t * 5), outT = t > 0.85 ? (t - 0.85) / 0.15 : 0;
+    c.save();
+    c.fillStyle = `rgba(10,5,20,${0.65 * (1 - outT)})`; c.fillRect(0, 0, W, H);
+    // diagonal band with speed lines
+    c.translate(480, 270); c.rotate(-0.12);
+    const bh = 190 * inT * (1 - outT);
+    const g = c.createLinearGradient(-600, 0, 600, 0); g.addColorStop(0, col); g.addColorStop(1, col2);
+    c.fillStyle = g; c.fillRect(-700, -bh / 2, 1400, bh);
+    c.save(); c.beginPath(); c.rect(-700, -bh / 2, 1400, bh); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 3;
+    for (let i = 0; i < 26; i++) { const y = -95 + ((i * 37) % 190), x = ((i * 211 - t * 2400) % 1600) + 800; c.beginPath(); c.moveTo(x - 800, y); c.lineTo(x - 650, y); c.stroke(); }
+    // big portrait sliding in
+    const px = -330 + (1 - inT) * -300 + t * 40;
+    const fake = Object.assign(Object.create(Object.getPrototypeOf(f)), f, { x: px, y: 0, facing: 1, flash: 0, dizzy: 0, stunned: 0, attack: { type: 'super', phase: 'startup', t: 0 } });
+    c.save(); c.translate(0, 96 - GROUND); drawFighter(c, fake, T, { scale: f.h > 150 ? 1.05 : 1.3, aura: mine }); c.restore();
+    c.restore();
+    c.strokeStyle = '#2a1f2d'; c.lineWidth = 6; c.strokeRect(-700, -bh / 2, 1400, bh);
+    // title
+    const title = mine ? 'SUPER HONK!' : `${f.name.toUpperCase()}: ULTIMATE`;
+    const tx = 120 + (1 - Math.min(1, Math.max(0, t - 0.15) * 6)) * 700;
+    outlined(c, title, tx, 22, mine ? 72 : 44, '#fff', '#2a1f2d', 'center', 12);
+    if (mine) outlined(c, 'silly goose mode: maximum', tx + 30, 62, 22, col2, '#2a1f2d', 'center', 6);
+    c.restore();
+  }
+
+  function drawSuperBeam(c) {
+    const f = superFx.who, t = superFx.t, dir = f.facing;
+    const a = Math.max(0, 1 - t / 1.1);
+    const x0 = f.x + dir * 40, y = GROUND - f.y - 100;
+    c.save(); c.globalAlpha = a;
+    const g = c.createLinearGradient(x0, 0, x0 + dir * 560, 0);
+    const col = f === p1 ? '255,92,138' : '155,107,255';
+    g.addColorStop(0, `rgba(255,255,255,0.95)`); g.addColorStop(0.3, `rgba(${col},0.85)`); g.addColorStop(1, `rgba(${col},0)`);
+    const h = 90 + Math.sin(t * 40) * 10;
+    c.fillStyle = g; c.beginPath(); c.moveTo(x0, y - 20); c.lineTo(x0 + dir * 560, y - h); c.lineTo(x0 + dir * 560, y + h); c.lineTo(x0, y + 20); c.closePath(); c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 8;
+    for (let i = 0; i < 6; i++) {
+      const r = 40 + ((t * 700 + i * 90) % 540);
+      c.globalAlpha = a * (1 - r / 580);
+      c.beginPath(); c.arc(x0, y, r, dir > 0 ? -0.35 : Math.PI - 0.35, dir > 0 ? 0.35 : Math.PI + 0.35); c.stroke();
+    }
+    c.globalAlpha = a;
+    outlined(c, 'H O N K', x0 + dir * 260, y + 14, 46, '#fff', `rgb(${col})`, 'center', 10);
+    c.restore();
+  }
 
   function drawClimax(c) {
     const cl = climax;

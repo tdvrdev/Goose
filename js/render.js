@@ -124,7 +124,7 @@ export function spawnHit(parts, x, y, heavy, blocked, kind) {
     const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * (heavy ? 380 : 240);
     parts.push({ type: blocked ? 'spark' : Math.random() < 0.4 ? 'heart' : 'star', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life: 0.5 + Math.random() * 0.3, t: 0, size: 6 + Math.random() * 6, color: blocked ? '#bfe3f2' : ['#ff5c8a', '#ffd166', '#fff', '#ff9f1c'][i % 4] });
   }
-  if (!blocked) {
+  if (!blocked && kind !== 'super') {
     const word = kind === 'projectile' ? 'HONK!' : kind === 'assist' ? 'SCRATCH!' : kind === 'jasper' ? '♪ OUCH ♪' : kind === 'dive' ? 'DIVE BOMB!' : WORDS[Math.floor(Math.random() * WORDS.length)];
     parts.push({ type: 'word', text: word, x: x + (Math.random() - 0.5) * 40, y: y - 30, vx: 0, vy: -60, life: 0.7, t: 0, size: heavy ? 40 : 30, color: '#ffd166' });
   }

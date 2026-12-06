@@ -15,7 +15,7 @@ export const ATTACKS = {
   pound: { startup: 0.22, active: 3, recovery: 0.45, dmg: 14, range: 100, yLow: -40, yHigh: 120, kb: 420, stun: 0.5 },
   bellybump: { startup: 0.14, active: 0.3, recovery: 0.35, dmg: 12, range: 80, yLow: 10, yHigh: 140, kb: 560, stun: 0.5, dash: 640 },
   defib: { startup: 0.16, active: 0.3, recovery: 0.35, dmg: 13, range: 75, yLow: 20, yHigh: 120, kb: 300, stun: 0.5, dash: 760, effect: 'stun' },
-  super: { startup: 0.35, active: 0.22, recovery: 0.4, dmg: 25, range: 150, yLow: 0, yHigh: 160, kb: 600, stun: 0.9 },
+  super: { startup: 0.35, active: 0.3, recovery: 0.45, dmg: 25, range: 470, yLow: 0, yHigh: 170, kb: 720, stun: 1.0 },
   sillyality: { startup: 0.6, active: 0.6, recovery: 1.2, dmg: 999, range: 400, yLow: -50, yHigh: 300, kb: 1400, stun: 3 },
 };
 
@@ -27,7 +27,7 @@ export const SPECIALS = {
   stomp: { kind: 'melee', attack: 'stomp', name: 'BELLY STOMP', cd: 5, range: [0, 150] },
   groundpound: { kind: 'groundpound', name: 'GROUND POUND', cd: 6, range: [120, 450] },
   bellybump: { kind: 'melee', attack: 'bellybump', name: 'BELLY BUMP', cd: 4, range: [90, 320] },
-  popquiz: { kind: 'wave', name: 'POP QUIZ!', proj: 'quiz', speed: 360, dmg: 6, w: 70, h: 70, life: 3, effect: 'stun', cd: 7, range: [150, 900] },
+  popquiz: { kind: 'wave', name: 'OVERHORING!', proj: 'quiz', speed: 360, dmg: 6, w: 70, h: 70, life: 3, effect: 'stun', cd: 7, range: [150, 900] },
   marketcrash: { kind: 'skyfall', name: 'MARKET CRASH', proj: 'crash', dmg: 11, w: 50, h: 70, fall: 900, delay: 0.7, count: 3, spread: 90, stagger: 0.18, effect: null, cd: 8, range: [0, 900] },
   monologue: { kind: 'wave', name: 'DRAMATIC MONOLOGUE', proj: 'monologue', speed: 190, dmg: 5, w: 150, h: 150, life: 4, effect: 'stun', cd: 9, range: [100, 700] },
   defib: { kind: 'melee', attack: 'defib', name: 'CLEAR!', cd: 6, range: [80, 330] },

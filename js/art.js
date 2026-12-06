@@ -222,14 +222,20 @@ function humanoid(ctx, f, p, t, o) {
     const tuck = p.air ? 18 : 0;
     const hip = o.hip || 10, lw = o.legW || 10;
     const lift = [0, p.stomp * 38];
-    [[-hip, -hip - 2 - step], [hip, hip + 2 + step]].forEach(([hx, fx], i) => {
-      line(ctx, hx, hipY, fx, -tuck - lift[i], lw + 4, INK); line(ctx, hx, hipY, fx, -tuck - lift[i], lw, o.legs);
-      line(ctx, hx + 2, hipY + 6, fx + 2, -tuck - 6 - lift[i], 2, 'rgba(0,0,0,0.15)');
-    });
-    [-hip + 4 - step, hip + 8 + step].forEach((fx, i) => {
-      const tuck2 = tuck + lift[i];
-      ctx.beginPath(); ctx.moveTo(fx - 12, -2 - tuck2); ctx.quadraticCurveTo(fx - 12, -12 - tuck2, fx, -10 - tuck2); ctx.quadraticCurveTo(fx + 14, -8 - tuck2, fx + 13, -2 - tuck2); ctx.closePath();
-      ctx.fillStyle = o.shoes || INK; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+    [[-hip, -hip * 0.7 - step], [hip, hip * 0.7 + step]].forEach(([hx, fx], i) => {
+      const fy = -tuck - lift[i];
+      // leg ends at the ankle; the shoe sits right under it
+      line(ctx, hx, hipY, fx, fy - 9, lw + 4, INK); line(ctx, hx, hipY, fx, fy - 9, lw, o.legs);
+      line(ctx, hx + lw * 0.25, hipY + 6, fx + lw * 0.25, fy - 14, 2, 'rgba(0,0,0,0.15)');
+      const sw = Math.max(9, lw * 0.75);
+      ctx.beginPath();
+      ctx.moveTo(fx - sw, fy - 1);
+      ctx.quadraticCurveTo(fx - sw - 1, fy - 13, fx - 2, fy - 13);
+      ctx.quadraticCurveTo(fx + 6, fy - 13, fx + 9, fy - 8);
+      ctx.quadraticCurveTo(fx + sw + 10, fy - 6, fx + sw + 9, fy - 1);
+      ctx.closePath();
+      ctx.fillStyle = o.shoes || INK; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.stroke();
+      line(ctx, fx - sw + 1, fy - 2, fx + sw + 8, fy - 2, 2.5, 'rgba(255,255,255,0.35)');
     });
   }
   ctx.translate(0, -bob);
@@ -239,18 +245,37 @@ function humanoid(ctx, f, p, t, o) {
   const armLen = H * 0.32;
   const reach = Math.max(p.reach, p.heavy, p.cast, p.super, p.dive);
   const sx1 = -(o.shoulder || 16), sx2 = o.shoulder || 16; // shoulders at the torso's edges, so arms hang beside the body
-  // back arm
-  let a1 = lerp(1.7, 0.1, reach);
-  if (p.block) a1 = -0.2;
-  if (p.win) a1 = -1.0;
-  if (p.armsUp) a1 = lerp(a1, -1.9, p.armsUp);
-  if (o.zombie && !p.block) a1 = Math.min(a1, 0.3);
-  const backArm = [sx1 + Math.cos(a1) * armLen * 0.9, shoulderY + Math.sin(a1) * armLen * 0.9];
   const aw = o.armW || 9;
-  line(ctx, sx1, shoulderY, backArm[0], backArm[1], aw + 4, INK); line(ctx, sx1, shoulderY, backArm[0], backArm[1], aw, o.sleeveDark || o.sleeve);
-  if (o.sleeveEnd) line(ctx, sx1, shoulderY, lerp(sx1, backArm[0], o.sleeveEnd), lerp(shoulderY, backArm[1], o.sleeveEnd), aw + 3, o.sleeveTop || o.sleeve);
-  if (o.backHand) o.backHand(ctx, backArm[0], backArm[1], a1, t, p);
-  else mitten(ctx, backArm[0], backArm[1], a1, o.skin);
+  const sway = Math.sin(t * 2.5) * 0.05;
+  // Two-part arms (upper arm + forearm) so they bend at the elbow like real arms.
+  function arm(front) {
+    let up, fore;
+    if (front) { up = lerp(1.72 + sway, 0.02, reach); fore = lerp(1.2 + sway, 0, reach); }
+    else { up = lerp(1.82 - sway, 0.15, reach); fore = lerp(1.35 - sway, 0.1, reach); }
+    if (p.block) { up = front ? 0.75 : 0.95; fore = front ? -1.15 : -0.95; }
+    if (p.win) { up = front ? -0.55 : -0.2; fore = front ? -1.45 : -0.9; }
+    if (p.armsUp) { up = lerp(up, front ? -1.5 : -1.7, p.armsUp); fore = lerp(fore, front ? -1.45 : -1.65, p.armsUp); }
+    if (o.zombie && !p.block && !p.armsUp) { up = (front ? 0.08 : 0.0) + sway; fore = (front ? 0.22 : 0.15) + sway; }
+    return [up, fore];
+  }
+  function drawArm(front) {
+    const sx = front ? sx2 : sx1;
+    const [up, fore] = arm(front);
+    const l1 = armLen * 0.52, l2 = armLen * 0.5 * (front ? 1 + reach * 0.3 : 1);
+    const ex = sx + Math.cos(up) * l1, ey = shoulderY + Math.sin(up) * l1;
+    const hx = ex + Math.cos(fore) * l2, hy = ey + Math.sin(fore) * l2;
+    const upper = o.sleeveEnd ? (o.sleeveTop || o.sleeve) : (front ? o.sleeve : (o.sleeveDark || o.sleeve));
+    const lower = front ? o.sleeve : (o.sleeveDark || o.sleeve);
+    ctx.lineCap = 'round';
+    line(ctx, sx, shoulderY, ex, ey, aw + 4, INK); line(ctx, ex, ey, hx, hy, aw + 4, INK);
+    line(ctx, ex, ey, hx, hy, aw, lower);
+    line(ctx, sx, shoulderY, ex, ey, o.sleeveEnd ? aw + 2 : aw, upper);
+    if (front && o.cuff) line(ctx, lerp(ex, hx, 0.75), lerp(ey, hy, 0.75), lerp(ex, hx, 0.88), lerp(ey, hy, 0.88), aw + 2, o.cuff);
+    if (front && o.hand) o.hand(ctx, hx, hy, fore, t, p);
+    else if (!front && o.backHand) o.backHand(ctx, hx, hy, fore, t, p);
+    else mitten(ctx, hx, hy, fore, o.skin);
+  }
+  drawArm(false);
   // neck
   if (!o.noNeck) { line(ctx, 2, shoulderY - 4, 3 + p.reach * 6, shoulderY - H * 0.06, 12, INK); line(ctx, 2, shoulderY - 4, 3 + p.reach * 6, shoulderY - H * 0.06, 8, o.skin); }
   // torso
@@ -260,18 +285,7 @@ function humanoid(ctx, f, p, t, o) {
     ctx.beginPath(); ctx.ellipse(-14, -H * 0.62 * squash, 12, H * 0.18 * squash, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
   // front arm, drawn before the head so it never covers the face
-  let a2 = lerp(1.45, -0.02, reach);
-  if (p.block) a2 = -0.35;
-  if (p.win) a2 = -1.15;
-  if (p.armsUp) a2 = lerp(a2, -1.3, p.armsUp);
-  if (o.zombie && !p.block) a2 = Math.min(a2, 0.25);
-  const len2 = armLen * (1 + reach * 0.35);
-  const hand = [sx2 + Math.cos(a2) * len2, shoulderY + Math.sin(a2) * len2];
-  line(ctx, sx2, shoulderY, hand[0], hand[1], aw + 4, INK); line(ctx, sx2, shoulderY, hand[0], hand[1], aw, o.sleeve);
-  if (o.sleeveEnd) line(ctx, sx2, shoulderY, lerp(sx2, hand[0], o.sleeveEnd), lerp(shoulderY, hand[1], o.sleeveEnd), aw + 3, o.sleeveTop || o.sleeve);
-  if (o.cuff) line(ctx, lerp(sx2, hand[0], 0.82), lerp(shoulderY, hand[1], 0.82), lerp(sx2, hand[0], 0.9), lerp(shoulderY, hand[1], 0.9), 11, o.cuff);
-  if (o.hand) o.hand(ctx, hand[0], hand[1], a2, t, p);
-  else mitten(ctx, hand[0], hand[1], a2, o.skin);
+  drawArm(true);
   // head last
   const headY = shoulderY - H * 0.12 + p.reach * 6;
   o.head(ctx, 4 + p.reach * 8, headY, t, p, f);
@@ -745,9 +759,9 @@ export function drawProjectile(ctx, pr, t) {
       ctx.scale(dir, 1); ctx.rotate(Math.sin(t * 10) * 0.25);
       rrect(ctx, -26, -30, 52, 60, 3, '#fffef5', INK, 2.5);
       ctx.fillStyle = '#c0392b'; ctx.font = 'bold 12px Fredoka, system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('POP QUIZ', 0, -16);
+      ctx.fillText('OVERHORING', 0, -16);
       ctx.fillStyle = '#555'; ctx.font = '600 8px Fredoka, system-ui, sans-serif';
-      ctx.fillText('1. Define GDP', 0, -2); ctx.fillText('2. Why?', 0, 9); ctx.fillText('3. ???', 0, 20);
+      ctx.fillText('1. Wat is BBP?', 0, -2); ctx.fillText('2. Waarom?', 0, 9); ctx.fillText('3. ???', 0, 20);
       break;
     }
     case 'crash': {

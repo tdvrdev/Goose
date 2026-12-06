@@ -146,12 +146,9 @@ function hospital(ctx, t, extra) {
   ctx.fillStyle = '#d3dde0'; for (let c = 0; c < 20; c++) ctx.fillRect(c * 60, GROUND + 10, 58, 2);
   // detective sidekick in the background
   if (extra && extra.detective) {
-    const dx = 470, dy = 430;
-    ctx.save(); ctx.translate(dx, dy); ctx.scale(0.55, 0.55);
-    ctx.fillStyle = '#2b2b3d'; ctx.fillRect(-18, -150, 36, 80); ctx.fillStyle = '#3a3a52'; ctx.fillRect(-14, -70, 12, 70); ctx.fillRect(2, -70, 12, 70);
-    ctx.fillStyle = '#8d5a3b'; ctx.beginPath(); ctx.arc(0, -172, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1b1b1b'; ctx.fillRect(-22, -196, 44, 10);
-    ctx.fillStyle = '#ffd166'; ctx.fillRect(10, -130, 16, 10);
+    const dx = 470, dy = 432;
+    ctx.save(); ctx.translate(dx, dy); ctx.scale(0.6, 0.6);
+    drawDetective(ctx, t);
     ctx.restore();
   }
 }
@@ -400,4 +397,68 @@ const STAGES = { groningen, bucket, uni, hospital, edge, void: voidStage, home }
 export function drawStage(ctx, id, t, extra) {
   (STAGES[id] || home)(ctx, t, extra);
   if (DETAILS[id]) DETAILS[id](ctx, t, extra);
+}
+
+// A background detective with big "cool cool cool" energy: suit, tie, badge, finger guns.
+function drawDetective(ctx, t) {
+  const INK = '#2a1f2d';
+  const ln = (x1, y1, x2, y2, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+  const bob = Math.sin(t * 2.2) * 1.5;
+  const lean = Math.sin(t * 0.9) * 0.04;
+  // shadow
+  ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(0, 0, 40, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  // legs + shoes
+  for (const [hx, fx] of [[-10, -12], [10, 12]]) {
+    ln(hx, -78, fx, -10, 17, INK); ln(hx, -78, fx, -10, 13, '#2d3142');
+  }
+  for (const fx of [-12, 12]) {
+    ctx.beginPath(); ctx.moveTo(fx - 9, -1); ctx.quadraticCurveTo(fx - 10, -13, fx - 1, -13); ctx.quadraticCurveTo(fx + 8, -12, fx + 19, -1); ctx.closePath();
+    ctx.fillStyle = '#3b2416'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.save(); ctx.translate(0, -78); ctx.rotate(lean); ctx.translate(0, 78 - bob);
+  // back arm with a coffee cup
+  ln(-22, -142, -30, -110, 15, INK); ln(-22, -142, -30, -110, 11, '#2d3142');
+  ln(-30, -110, -20, -96, 15, INK); ln(-30, -110, -20, -96, 11, '#2d3142');
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-26, -112); ctx.lineTo(-12, -112); ctx.lineTo(-14, -94); ctx.lineTo(-24, -94); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c97b2b'; ctx.fillRect(-25, -106, 12, 5);
+  for (let i = 0; i < 2; i++) { const k = (t * 0.6 + i * 0.5) % 1; ctx.globalAlpha = 0.5 * (1 - k); ln(-20 + i * 4, -116 - k * 18, -18 + i * 4, -122 - k * 18, 2, '#fff'); }
+  ctx.globalAlpha = 1;
+  // shirt, tie, jacket
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-12, -150); ctx.lineTo(12, -150); ctx.lineTo(8, -84); ctx.lineTo(-8, -84); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#b02e3c'; ctx.beginPath(); ctx.moveTo(-3, -148); ctx.lineTo(3, -148); ctx.lineTo(5, -104); ctx.lineTo(0, -96); ctx.lineTo(-5, -104); ctx.closePath(); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#353a50';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(sgn * 8, -152); ctx.lineTo(sgn * 26, -146); ctx.lineTo(sgn * 24, -80); ctx.lineTo(sgn * 6, -80); ctx.lineTo(sgn * 12, -112); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  // belt + gold badge
+  ctx.fillStyle = '#1e1e28'; ctx.fillRect(-20, -84, 40, 7);
+  ctx.save(); ctx.translate(13, -84); ctx.fillStyle = '#ffd166'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let k = 0; k < 10; k++) { const r = k % 2 ? 4 : 8, an = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+  ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  // front arm doing finger guns now and then
+  const gun = (t % 5) > 3.6;
+  const ux = 24, uy = -144;
+  const ex = gun ? 40 : 30, ey = gun ? -124 : -112, hx = gun ? 58 : 26, hy = gun ? -128 : -88;
+  ln(ux, uy, ex, ey, 15, INK); ln(ex, ey, hx, hy, 15, INK); ln(ux, uy, ex, ey, 11, '#353a50'); ln(ex, ey, hx, hy, 11, '#353a50');
+  ln(hx - (gun ? 5 : 0), hy, hx, hy + (gun ? 0 : 3), 5, '#fff');
+  ctx.fillStyle = '#7a4a2e'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx + (gun ? 3 : 0), hy + (gun ? 0 : 4), 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (gun) { ln(hx + 6, hy - 2, hx + 16, hy - 3, 3.5, '#7a4a2e'); ln(hx + 4, hy - 6, hx + 6, hy - 13, 3.5, '#7a4a2e'); }
+  // neck + head
+  ln(0, -150, 0, -160, 12, '#7a4a2e');
+  ctx.fillStyle = '#7a4a2e'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(2, -178, 19, 21, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // ear
+  ctx.beginPath(); ctx.ellipse(-16, -176, 4, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // short hair + beard shadow
+  ctx.fillStyle = '#1b1410'; ctx.beginPath(); ctx.moveTo(-17, -184); ctx.quadraticCurveTo(-16, -202, 4, -201); ctx.quadraticCurveTo(22, -200, 21, -184); ctx.quadraticCurveTo(10, -194, -4, -192); ctx.quadraticCurveTo(-12, -190, -17, -184); ctx.fill();
+  ctx.fillStyle = 'rgba(27,20,16,0.45)'; ctx.beginPath(); ctx.moveTo(-14, -172); ctx.quadraticCurveTo(-8, -156, 4, -157); ctx.quadraticCurveTo(16, -157, 20, -172); ctx.quadraticCurveTo(14, -164, 4, -164); ctx.quadraticCurveTo(-6, -164, -14, -172); ctx.fill();
+  // eyes, brows, grin
+  const blink = (t % 3.3) < 0.12;
+  for (const ex2 of [-1, 11]) {
+    if (blink) ln(ex2 - 2, -180, ex2 + 3, -180, 2, INK);
+    else { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(ex2, -180, 3.6, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(ex2 + 1, -180, 2, 0, Math.PI * 2); ctx.fill(); }
+    ln(ex2 - 4, -187 + (gun ? -2 : 0), ex2 + 4, -188 + (gun ? -3 : 0), 2.5, '#1b1410');
+  }
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-3, -168); ctx.quadraticCurveTo(6, gun ? -158 : -162, 14, -169); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
