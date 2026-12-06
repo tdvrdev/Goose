@@ -21,12 +21,11 @@ export const MEMORIES = {
     + 'but as long as we talk it out and hug a lot,\n'
     + 'there is nothing we can\'t get through.\n\n'
     + 'Your hugs can fix my hardest day,\n'
-    + 'your laugh makes all the grey go away.\n\n'
+    + 'your laugh makes me wanna stay.\n\n'
     + 'I love you, and you love me,\n'
-    + 'and if we keep going day by day,\n'
-    + 'we\'ll become such a loving family.\n\n'
+    + 'I\'m sure we will become such a loving family.\n\n'
     + 'Here\'s to eight months, and so many more,\n'
-    + 'my silly goose, the one I adore.',
+    + 'my kitty is the one I\'d do anything for.',
   from: 'Toerna',
   signoff: 'Happy 8 months, silly goose',
 };
