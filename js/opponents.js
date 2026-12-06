@@ -179,8 +179,8 @@ export const OPPONENTS = [
     stage: 'void',
     projectile: 'void',
     specials: ['voidpillar', 'teleport'],
-    stats: { maxHp: 160, speed: 250, dmgMul: 1.1, w: 100, h: 175 },
-    ai: { aggression: 0.7, blockChance: 0.55, reaction: 0.25, range: 100, projectileRate: 0.3, rushRate: 0.2, jumpRate: 0.15, specials: [{ id: 'voidpillar', rate: 0.3 }, { id: 'teleport', rate: 0.25 }] },
+    stats: { maxHp: 320, speed: 265, dmgMul: 1.3, w: 100, h: 175, defMul: 1.1 },
+    ai: { aggression: 0.8, blockChance: 0.65, reaction: 0.2, range: 100, projectileRate: 0.3, rushRate: 0.25, jumpRate: 0.2, specials: [{ id: 'voidpillar', rate: 0.4 }, { id: 'teleport', rate: 0.35 }] },
     intro: [
       { who: 'narrator', text: 'The Void of Nothing. No colour. No sound. No KFC.' },
       { who: 'nathan', text: 'Well, well. The silly goose.' },

@@ -64,7 +64,7 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
       });
       const pick = ready.find((s) => rng() < s.rate);
       if (!foe.onGround && dist < 110 && self.onGround && rng() < p.aggression * 0.7) intent = 'uppercut'; // anti-air
-      else if (self.meter >= 100 && dist < 160 && r < 0.5) intent = 'super';
+      else if (self.meter >= 100 && dist < 420 && r < 0.6) intent = 'super';
       else if (pick && self.onGround) { intent = 'special'; specialId = pick.id; }
       else if (dist > p.range + 30) {
         if (rng() < p.projectileRate) intent = 'projectile';

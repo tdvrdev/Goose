@@ -1,6 +1,6 @@
 import { createInput, emptyButtons } from './input.js';
 import { Fighter } from './fighter.js';
-import { createMatch } from './combat.js';
+import { createMatch, applyEffect } from './combat.js';
 import { createAI } from './ai.js';
 import { OPPONENTS, SPEAKERS } from './opponents.js';
 import { drawFighter, drawProjectile, drawCheerToerna, drawBow, drawPamela, PAMELA, GROUND } from './art.js';
@@ -271,6 +271,17 @@ function startStage(index) {
 }
 
 // ---------- Fight ----------
+// Every fighter's own ultimate (full meter: HEAVY + SPECIAL).
+const ULTIMATES = {
+  goose: { name: 'SUPER HONK!', sub: 'silly goose mode: maximum', beam: 'H O N K', glyphs: ['♥', '!'], c1: '#ff5c8a', c2: '#ffd166', rgb: '255,92,138', hitWord: 'MEGA HONK!' },
+  doomscroll: { name: 'INFINITE SCROLL', sub: '"just one more video..."', beam: '▶ AUTOPLAY ▶', glyphs: ['♥', '▶', '+1'], c1: '#ff4fa3', c2: '#4f7bff', rgb: '255,79,163', hitWord: 'BRAINROT!', effect: 'dizzy', line: 'Watch this. And this. And THIS.' },
+  barry: { name: 'FAMILY BUCKET SLAM', sub: 'unpaid overtime: activated', beam: 'BUCKET!', glyphs: ['🍗', '🍟'], c1: '#d7263d', c2: '#ffd166', rgb: '215,38,61', hitWord: 'EXTRA CRISPY!', effect: 'stun', line: 'You want a bucket? HAVE A BUCKET.' },
+  professor: { name: 'FINAL EXAM', sub: 'geen herkansing', beam: 'F  F  F', glyphs: ['F', '?', '📄'], c1: '#c9a227', c2: '#2e86de', rgb: '201,162,39', hitWord: 'ONVOLDOENDE!', effect: 'stun', line: 'Pennen neer! Tentamen begint NU!' },
+  dreamless: { name: 'CODE BLUE', sub: 'everyone, clear the hallway', beam: 'CLEAR!', glyphs: ['⚡', '✚'], c1: '#5bc0eb', c2: '#ffffff', rgb: '91,192,235', hitWord: 'FLATLINED!', effect: 'stun', line: 'Seriously. I need you to CLEAR.' },
+  toerna: { name: 'I CAN\'T DO NATHAN', sub: '...', beam: 'n o t h i n g', glyphs: ['...', '∅'], c1: '#8d8d8d', c2: '#d0d0d8', rgb: '170,170,180', hitWord: '...', effect: 'slow', line: 'I can\'t do Nathan.' },
+  nathan: { name: 'THE VOID STARE', sub: 'look into the nothing', beam: 'N O T H I N G', glyphs: ['∅', '✦'], c1: '#3d1a66', c2: '#9b6bff', rgb: '155,107,255', hitWord: 'NOTHING!', effect: 'stun', line: 'Look at me. There is nothing behind my eyes. That is the point.' },
+};
+
 const SPECIAL_COLORS = {
   jasper: '#33e0ff', patryk: '#ffd166', stomp: '#ff8c42', groundpound: '#ff8c42', bellybump: '#e8203f',
   popquiz: '#c9a227', marketcrash: '#ff4d4d', monologue: '#5bc0eb', defib: '#7bd3ff', greywave: '#b0b0b0',
@@ -438,16 +449,20 @@ function FightScene(index) {
       for (const f of [p1, p2]) {
         if (f.attack && f.attack.type === 'super' && !f.attack.fx) {
           f.attack.fx = true;
-          superFx = { phase: 'cutin', t: 0, who: f };
+          superFx = { phase: 'cutin', t: 0, who: f, u: ULTIMATES[f.id] || ULTIMATES.goose };
+          if (superFx.u.line && f === p2) say('p2', superFx.u.line, 2.2);
           audio.sfx('powerup'); audio.sfx('nathan');
           match.world.projectiles = [];
         }
       }
       for (const e of evs) {
         if ((e.type === 'hit' || e.type === 'block') && e.kind === 'super') {
-          slowmo = e.type === 'hit' ? 0.55 : 0.2; shake = 1; flash = 0.35; flashColor = '#ffd1e0';
-          spawnConfetti(parts, 50);
-          parts.push({ type: 'word', text: e.attacker === p1 ? 'MEGA HONK!' : 'OUCH!!', x: e.x, y: GROUND - e.y - 60, vx: 0, vy: -40, life: 1.4, t: 0, size: 58, color: '#ff5c8a' });
+          const u = ULTIMATES[e.attacker.id] || ULTIMATES.goose;
+          slowmo = e.type === 'hit' ? 0.55 : 0.2; shake = 1; flash = 0.35; flashColor = u.c2;
+          if (e.attacker === p1) spawnConfetti(parts, 50);
+          for (let k = 0; k < 14; k++) parts.push({ type: 'word', text: u.glyphs[k % u.glyphs.length], x: e.x + (Math.random() - 0.5) * 80, y: GROUND - e.y - 40, vx: (Math.random() - 0.5) * 500, vy: -200 - Math.random() * 300, life: 1, t: 0, size: 26, color: u.c1 });
+          parts.push({ type: 'word', text: u.hitWord, x: e.x, y: GROUND - e.y - 60, vx: 0, vy: -40, life: 1.4, t: 0, size: 54, color: u.c1 });
+          if (e.type === 'hit' && u.effect) applyEffect(match.world, e.defender, u.effect);
         }
         if (e.type === 'fight') { showBanner(isNathan ? 'FINAL ROUND' : 'FIGHT!'); audio.sfx('honk'); }
         if (e.type === 'hit' || e.type === 'block') {
@@ -495,7 +510,7 @@ function FightScene(index) {
       idleT = anyHeld ? 0 : idleT + dt;
       if (idleT > 10 && match.phase === 'fight' && !idleSaid) { say('p1', 'nathan', 1.6); idleSaid = true; }
 
-      if (isNathan && !climaxDone && match.phase === 'fight' && p2.hp <= p2.maxHp * 0.5) startClimax();
+      if (isNathan && !climaxDone && match.phase === 'fight' && p2.hp <= p2.maxHp * 0.35) startClimax();
 
       if (match.phase === 'over') {
         endT += dt;
@@ -551,8 +566,8 @@ function FightScene(index) {
   };
 
   function drawSuperCutin(c) {
-    const f = superFx.who, t = superFx.t, mine = f === p1;
-    const col = mine ? '#ff5c8a' : '#9b6bff', col2 = mine ? '#ffd166' : '#33e0ff';
+    const f = superFx.who, t = superFx.t, mine = f === p1, u = superFx.u;
+    const col = u.c1, col2 = u.c2;
     const inT = Math.min(1, t * 5), outT = t > 0.85 ? (t - 0.85) / 0.15 : 0;
     c.save();
     c.fillStyle = `rgba(10,5,20,${0.65 * (1 - outT)})`; c.fillRect(0, 0, W, H);
@@ -571,10 +586,10 @@ function FightScene(index) {
     c.restore();
     c.strokeStyle = '#2a1f2d'; c.lineWidth = 6; c.strokeRect(-700, -bh / 2, 1400, bh);
     // title
-    const title = mine ? 'SUPER HONK!' : `${f.name.toUpperCase()}: ULTIMATE`;
     const tx = 120 + (1 - Math.min(1, Math.max(0, t - 0.15) * 6)) * 700;
-    outlined(c, title, tx, 22, mine ? 72 : 44, '#fff', '#2a1f2d', 'center', 12);
-    if (mine) outlined(c, 'silly goose mode: maximum', tx + 30, 62, 22, col2, '#2a1f2d', 'center', 6);
+    outlined(c, u.name, tx, 22, u.name.length > 12 ? 50 : 72, '#fff', '#2a1f2d', 'center', 12);
+    outlined(c, u.sub, tx + 30, 62, 22, mine ? col2 : '#fff', '#2a1f2d', 'center', 6);
+    if (!mine) outlined(c, f.name.toUpperCase(), tx, -58, 20, '#fff', '#2a1f2d', 'center', 6);
     c.restore();
   }
 
@@ -584,7 +599,7 @@ function FightScene(index) {
     const x0 = f.x + dir * 40, y = GROUND - f.y - 100;
     c.save(); c.globalAlpha = a;
     const g = c.createLinearGradient(x0, 0, x0 + dir * 560, 0);
-    const col = f === p1 ? '255,92,138' : '155,107,255';
+    const u = superFx.u, col = u.rgb;
     g.addColorStop(0, `rgba(255,255,255,0.95)`); g.addColorStop(0.3, `rgba(${col},0.85)`); g.addColorStop(1, `rgba(${col},0)`);
     const h = 90 + Math.sin(t * 40) * 10;
     c.fillStyle = g; c.beginPath(); c.moveTo(x0, y - 20); c.lineTo(x0 + dir * 560, y - h); c.lineTo(x0 + dir * 560, y + h); c.lineTo(x0, y + 20); c.closePath(); c.fill();
@@ -595,7 +610,13 @@ function FightScene(index) {
       c.beginPath(); c.arc(x0, y, r, dir > 0 ? -0.35 : Math.PI - 0.35, dir > 0 ? 0.35 : Math.PI + 0.35); c.stroke();
     }
     c.globalAlpha = a;
-    outlined(c, 'H O N K', x0 + dir * 260, y + 14, 46, '#fff', `rgb(${col})`, 'center', 10);
+    c.font = '28px system-ui, sans-serif'; c.textAlign = 'center';
+    for (let i = 0; i < 10; i++) {
+      const k = ((t * 1.6 + i / 10) % 1);
+      c.fillStyle = '#fff';
+      c.fillText(u.glyphs[i % u.glyphs.length], x0 + dir * (60 + k * 500), y + Math.sin(i * 2.3 + t * 9) * 60 * k);
+    }
+    outlined(c, u.beam, x0 + dir * 260, y + 14, u.beam.length > 9 ? 36 : 46, '#fff', `rgb(${col})`, 'center', 10);
     c.restore();
   }
 

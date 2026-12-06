@@ -32,8 +32,8 @@ export const SPECIALS = {
   monologue: { kind: 'wave', name: 'DRAMATIC MONOLOGUE', proj: 'monologue', speed: 190, dmg: 5, w: 150, h: 150, life: 4, effect: 'stun', cd: 9, range: [100, 700] },
   defib: { kind: 'melee', attack: 'defib', name: 'CLEAR!', cd: 6, range: [80, 330] },
   greywave: { kind: 'wave', name: "I CAN'T DO NATHAN", proj: 'greywave', speed: 300, dmg: 9, w: 80, h: 110, life: 3.5, effect: 'slow', cd: 8, range: [150, 900] },
-  voidpillar: { kind: 'skyfall', name: 'VOID PILLAR', proj: 'pillar', rise: true, dmg: 13, w: 70, h: 300, delay: 0.75, count: 1, spread: 0, stagger: 0, effect: 'stun', cd: 6, range: [0, 900] },
-  teleport: { kind: 'teleport', name: 'NOTHING IS BEHIND YOU', cd: 7, range: [220, 900] },
+  voidpillar: { kind: 'skyfall', name: 'VOID PILLAR', proj: 'pillar', rise: true, dmg: 13, w: 70, h: 300, delay: 0.7, count: 3, spread: 130, stagger: 0.25, effect: 'stun', cd: 6, range: [0, 900] },
+  teleport: { kind: 'teleport', name: 'NOTHING IS BEHIND YOU', cd: 5, range: [220, 900] },
 };
 export const ASSIST_COOLDOWN = 9;
 const RUSH_COOLDOWN = 1.4;
