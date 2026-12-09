@@ -37,6 +37,10 @@ export const SPECIALS = {
 };
 export const ASSIST_COOLDOWN = 9;
 const RUSH_COOLDOWN = 1.4;
+// Attack presses are remembered this long, so a button pressed a moment too early
+// (during recovery, a hit stun or a landing) still comes out as soon as the fighter is free.
+export const INPUT_BUFFER = 0.13;
+const BUFFERED = ['light', 'heavy', 'special'];
 
 export class Fighter {
   constructor(cfg = {}) {
@@ -78,6 +82,7 @@ export class Fighter {
     this.anim = 0; // global anim clock
     this.locked = false; // scripted freeze (climax, intros)
     this.flash = 0;
+    this.buf = {};
   }
 
   get onGround() { return this.y <= 0; }
@@ -102,6 +107,7 @@ export class Fighter {
   }
 
   startAttack(type) {
+    this.buf = {};
     this.attack = { type, t: 0, phase: 'startup', hasHit: false };
     this.setState('attack');
     if (type === 'rush') this.rushCd = RUSH_COOLDOWN;
@@ -118,6 +124,8 @@ export class Fighter {
     this.stunned = Math.max(0, this.stunned - dt);
     this.stunImmune = Math.max(0, this.stunImmune - dt);
     this.slow = Math.max(0, this.slow - dt);
+    const raw = b.pressed || {};
+    for (const k of BUFFERED) this.buf[k] = raw[k] ? INPUT_BUFFER : Math.max(0, (this.buf[k] || 0) - dt);
     if (this.dizzy > 0) {
       this.dizzy = Math.max(0, this.dizzy - dt);
       b = { ...b, left: b.right, right: b.left };
@@ -159,7 +167,7 @@ export class Fighter {
 
     // Face the opponent when free.
     if (foe) this.facing = foe.x >= this.x ? 1 : -1;
-    const P = b.pressed || {};
+    const P = { ...raw, light: this.buf.light > 0, heavy: this.buf.heavy > 0, special: this.buf.special > 0 };
     const forward = this.facing > 0 ? b.right : b.left;
     if (b.useSpecial && this.useSpecial(b.useSpecial, foe, world)) return;
 

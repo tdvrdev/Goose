@@ -1,11 +1,11 @@
 import { createInput, emptyButtons } from './input.js';
-import { Fighter } from './fighter.js';
+import { Fighter, ATTACKS } from './fighter.js';
 import { createMatch, applyEffect } from './combat.js';
 import { createAI } from './ai.js';
 import { OPPONENTS, SPEAKERS } from './opponents.js';
-import { drawFighter, drawProjectile, drawCheerToerna, drawBow, drawPamela, PAMELA, GROUND } from './art.js';
+import { drawFighter, drawProjectile, drawCheerToerna, drawBow, drawPamela, PAMELA, GROUND, LOOKS } from './art.js';
 import { drawStage, heart } from './stages.js';
-import { drawHUD, banner, bubble, dialogBox, outlined, rr, font, spawnHit, spawnConfetti, updateParts, drawParts, W, H } from './render.js';
+import { drawHUD, banner, bubble, dialogBox, outlined, rr, font, menu, spawnHit, spawnConfetti, spawnDust, updateParts, drawParts, W, H } from './render.js';
 import { INTRO, ENDING, CLIMAX, BEFORE_FINAL, STAGE_MUSIC } from './story.js';
 import { MEMORIES } from './memories.js';
 import * as audio from './audio.js';
@@ -22,6 +22,8 @@ let shake = 0;
 let flash = 0;
 let flashColor = '#fff';
 let tapQueued = false;
+let fade = 0; // scene transition: fades in from dark after every scene change
+let renderAlpha = 1; // how far we are between two simulation steps, for smooth drawing
 
 // ---------- Layout ----------
 let scale = 1;
@@ -74,7 +76,7 @@ function toast(msg) {
 function setGrey(on) { canvas.classList.toggle('grey', on); }
 function setFighting(on) { document.body.classList.toggle('fighting', on); }
 function persist() { writeSave(save); }
-function go(s) { if (scene && scene.exit) scene.exit(); scene = s; setFighting(false); setGrey(false); if (s.enter) s.enter(); }
+function go(s) { if (scene && scene.exit) scene.exit(); scene = s; fade = scene ? 1 : 0; setFighting(false); setGrey(false); if (s.enter) s.enter(); }
 const advancePressed = (b) => b.pressed.light || b.pressed.start || b.pressed.special || b.pressed.heavy;
 
 // A puppet fighter for cutscenes and menus.
@@ -106,7 +108,7 @@ function BootScene() {
 function TitleScene() {
   const g = puppet('goose', 250, 1);
   const n = puppet('nathan', 730, -1);
-  let sel = 0;
+  let sel = 0, selA = 0, t0 = 0;
   function items() {
     const list = [];
     if (save.finished) list.push({ label: 'Play again', act: () => newGame() }, { label: 'Watch our memories', act: () => go(MemoriesScene()) });
@@ -122,7 +124,8 @@ function TitleScene() {
   return {
     enter() { audio.playMusic('title'); },
     update(dt, b) {
-      g.anim += dt; n.anim += dt;
+      g.anim += dt; n.anim += dt; t0 += dt;
+      selA += (sel - selA) * (1 - Math.exp(-20 * dt));
       const list = items();
       if (b.pressed.down) { sel = (sel + 1) % list.length; audio.sfx('text'); }
       if (b.pressed.up) { sel = (sel + list.length - 1) % list.length; audio.sfx('text'); }
@@ -137,16 +140,19 @@ function TitleScene() {
       c.save(); c.translate(0, 10); drawFighter(c, g, T, { scale: 1.3 }); c.restore();
       c.save(); c.globalAlpha = 0.85; drawFighter(c, n, T, { scale: 1.1 }); c.restore();
       const bounce = Math.sin(T * 2.2) * 4;
-      outlined(c, 'SILLY GOOSE', 480, 110 + bounce, 86, '#ff5c8a', '#2a1f2d', 'center', 14);
-      drawBow(c, 760, 52 + bounce, 1.4, '#e8203f', 0.3);
+      // the logo drops in with a little overshoot
+      const drop = Math.min(1, t0 * 2.2), pop = 1 + Math.sin(drop * Math.PI) * 0.12 * (1 - drop);
+      c.save(); c.translate(480, 110 + bounce - (1 - drop * drop) * 160); c.scale(pop, pop);
+      outlined(c, 'SILLY GOOSE', 4, 6, 86, 'rgba(42,31,45,0.35)', 'rgba(42,31,45,0.35)', 'center', 14);
+      outlined(c, 'SILLY GOOSE', 0, 0, 86, '#ff5c8a', '#2a1f2d', 'center', 14);
+      drawBow(c, 280, -58, 1.4, '#e8203f', 0.3 + Math.sin(T * 3) * 0.08);
+      c.restore();
+      c.globalAlpha = Math.min(1, Math.max(0, t0 * 2 - 0.4));
       outlined(c, 'and the Nathan Chronicles', 480, 160, 34, '#fff', '#9b6bff', 'center', 8);
-      items().forEach((it, i) => {
-        const r = rect(i);
-        rr(c, r.x, r.y, r.w, r.h, 16);
-        c.fillStyle = i === sel ? '#ff5c8a' : 'rgba(255,255,255,0.85)'; c.fill();
-        c.strokeStyle = '#2a1f2d'; c.lineWidth = 3; c.stroke();
-        outlined(c, it.label, 480, r.y + 29, 22, i === sel ? '#fff' : '#2a1f2d', i === sel ? '#2a1f2d' : 'rgba(0,0,0,0)', 'center', i === sel ? 5 : 0);
-      });
+      c.globalAlpha = Math.min(1, Math.max(0, t0 * 2.5 - 0.8));
+      const list = items();
+      menu(c, list, sel, Math.min(selA, list.length - 1), 330, 250, 300, 42, 50, T);
+      c.globalAlpha = 1;
     },
   };
 }
@@ -176,6 +182,35 @@ function HowToScene() {
       c.fillText('In the air: peck = air peck, slap = DIVE BOMB.   Full meter: SLAP + HONK = SUPER.', 480, 430);
       c.fillText('Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 455);
       c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText('Press anything to go back', 480, 495); c.globalAlpha = 1;
+    },
+  };
+}
+
+// ---------- Debug: character gallery (?scene=gallery&pose=heavy&phase=active) ----------
+function GalleryScene(pose = 'idle', phase = 'active') {
+  const ids = ['goose', 'doomscroll', 'barry', 'professor', 'dreamless', 'toerna', 'nathan'];
+  const fs = ids.map((id) => puppet(id, 0, 1));
+  function apply(f) {
+    f.attack = null; f.flash = 0; f.y = 0; f.vy = 0; f.vx = 0; f.launched = false;
+    if (['light', 'heavy', 'uppercut', 'low', 'stomp', 'super', 'rush', 'cast'].includes(pose)) {
+      f.setState('attack'); f.attack = { type: pose === 'cast' ? 'light' : pose, phase, t: phase === 'recovery' ? 0.05 : 0.03, cast: pose === 'cast' };
+    } else if (pose === 'walk') { f.setState('walk'); f.vx = 240; }
+    else if (pose === 'hit') { f.setState('hitstun'); f.flash = 0.1; }
+    else if (pose === 'jump') { f.setState('jump'); f.y = 50; f.vy = 300; }
+    else f.setState(pose === 'win' ? 'victory' : pose);
+  }
+  return {
+    update(dt) { for (const f of fs) { apply(f); f.anim += dt; f.t += dt; } },
+    draw(c) {
+      c.fillStyle = '#f3e9f7'; c.fillRect(0, 0, W, H);
+      fs.forEach((f, i) => {
+        const row = i < 4 ? 0 : 1, col = row ? i - 4 : i;
+        f.x = row ? 200 + col * 280 : 130 + col * 235;
+        c.save(); c.translate(0, (row ? 520 : 255) - GROUND);
+        drawFighter(c, f, T, { freed: false });
+        c.restore();
+      });
+      outlined(c, `pose: ${pose} (${phase})`, 480, 30, 22, '#fff', '#2a1f2d', 'center', 5);
     },
   };
 }
@@ -220,6 +255,8 @@ function CutsceneScene(cfg) {
       if (Math.floor(shown / 3) > lastChar) { lastChar = Math.floor(shown / 3); audio.sfx('text'); }
       for (const a of Object.values(actors)) {
         a.f.anim += dt;
+        // actors that move around walk instead of sliding
+        a.f.vx = a.vx || 0; a.f.setState(a.vx ? 'walk' : 'idle');
         if (a.vx) { a.f.x += a.vx * dt; if (a.stopAt && ((a.vx < 0 && a.f.x <= a.stopAt) || (a.vx > 0 && a.f.x >= a.stopAt))) { a.f.x = a.stopAt; a.vx = 0; } if (a.f.x > 1100) a.visible = false; }
         if (a.leaving) { a.scale *= Math.pow(0.15, dt); a.alpha = Math.max(0, a.alpha - dt); if (a.alpha <= 0) a.visible = false; }
         else if (a.alpha < 1) a.alpha = Math.min(1, a.alpha + dt * 2);
@@ -309,10 +346,18 @@ function FightScene(index) {
   const parts = [];
   const bubbles = [];
   const ghost = [1, 1];
-  let bannerText = null, bannerT = 0, bannerColor = '#ff5c8a';
+  let bannerText = null, bannerT = 0, bannerColor = '#ff5c8a', bannerSmall = false;
   let idleT = 0;
-  let paused = false, pauseSel = 0;
+  let paused = false, pauseSel = 0, pauseA = 0;
   let endT = 0;
+  // game feel: hit-stop freeze frames, a camera that follows the action, afterimages, combos
+  let hitstop = 0, hitVictim = null, stash = {};
+  const cam = { x: 480, y: 270, z: 1 };
+  const trails = [[], []];
+  const airborne = [false, false];
+  const combo = [{ n: 0, t: 9 }, { n: 0, t: 9 }];
+  const ghostHold = [0, 0], lastHp = [p1.hp, p2.hp];
+  const portraits = [portraitImg('goose', 1), portraitImg(opp.id, -1)];
   const stats = { honks: 0, hits: 0, stuns: 0 };
   const seenSpecials = new Set();
   let idleSaid = false;
@@ -325,7 +370,7 @@ function FightScene(index) {
     if (bubbles.some((b) => b.who === who)) return;
     bubbles.push({ who, text, t: 0, life });
   }
-  function showBanner(text, color = '#ff5c8a') { bannerText = text; bannerT = 0; bannerColor = color; }
+  function showBanner(text, color = '#ff5c8a', small = false) { bannerText = text; bannerT = 0; bannerColor = color; bannerSmall = small; }
 
   match.interceptKO = () => {
     if (!isNathan || finisher) return !!finisher;
@@ -414,16 +459,34 @@ function FightScene(index) {
       if (paused) { const i = Math.floor((y - 220) / 56); if (i >= 0 && i < 3) { pauseSel = i; choosePause(); } }
     },
     update(dt, b) {
+      for (const o of [p1, p2, ...match.world.projectiles, ...match.world.assists]) { o.px = o.x; o.py = o.y; }
       if (b.pressed.start && !climax && !finisher) { paused = !paused; audio.sfx('select'); }
       if (paused) {
-        if (b.pressed.down) pauseSel = (pauseSel + 1) % 3;
-        if (b.pressed.up) pauseSel = (pauseSel + 2) % 3;
+        if (b.pressed.down) { pauseSel = (pauseSel + 1) % 3; audio.sfx('text'); }
+        if (b.pressed.up) { pauseSel = (pauseSel + 2) % 3; audio.sfx('text'); }
+        pauseA += (pauseSel - pauseA) * (1 - Math.exp(-20 * dt));
         if (b.pressed.light) choosePause();
         return;
       }
+      updateCam(dt);
+      // hit-stop: both fighters freeze for a few frames on impact; presses are kept for after
+      if (hitstop > 0) {
+        hitstop -= dt;
+        for (const k in b.pressed) if (b.pressed[k]) stash[k] = true;
+        updateParts(parts, dt);
+        return;
+      }
+      if (Object.keys(stash).length) { const pr = { ...stash }; for (const k in b.pressed) if (b.pressed[k]) pr[k] = true; b = { ...b, pressed: pr }; stash = {}; }
       bannerT += dt;
-      ghost[0] = Math.max(p1.hp / p1.maxHp, ghost[0] - dt * 0.4);
-      ghost[1] = Math.max(p2.hp / p2.maxHp, ghost[1] - dt * 0.4);
+      [p1, p2].forEach((f, i) => {
+        // the light "chip" part of the bar waits a moment, then drains
+        if (f.hp < lastHp[i]) ghostHold[i] = 0.55;
+        lastHp[i] = f.hp;
+        ghostHold[i] -= dt;
+        if (ghostHold[i] <= 0) ghost[i] = Math.max(f.hp / f.maxHp, ghost[i] - dt * 0.8);
+        ghost[i] = Math.max(ghost[i], f.hp / f.maxHp);
+      });
+      combo[0].t += dt; combo[1].t += dt;
       for (const bb of bubbles) bb.t += dt;
       for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].t > bubbles[i].life) bubbles.splice(i, 1);
       updateParts(parts, dt);
@@ -444,6 +507,7 @@ function FightScene(index) {
       if (slowmo > 0) { slowmo -= dt; dt *= 0.3; }
 
       const b2 = match.phase === 'fight' ? ai.decide(p2, p1, dt, match.world) : { ...emptyButtons(), pressed: {} };
+      const prevStun = [p1.state === 'hitstun', p2.state === 'hitstun'];
       const evs = match.update(dt, match.phase === 'fight' ? b : { ...emptyButtons(), pressed: {} }, b2);
 
       for (const f of [p1, p2]) {
@@ -467,7 +531,10 @@ function FightScene(index) {
         if (e.type === 'fight') { showBanner(isNathan ? 'FINAL ROUND' : 'FIGHT!'); audio.sfx('honk'); }
         if (e.type === 'hit' || e.type === 'block') {
           const heavy = e.dmg >= 12;
-          spawnHit(parts, e.x, GROUND - e.y + 20, heavy, e.type === 'block', e.kind);
+          hitstop = Math.max(hitstop, e.type === 'block' ? 0.04 : e.kind === 'super' ? 0.14 : heavy ? 0.09 : 0.055);
+          hitVictim = e.defender;
+          if (e.type === 'hit') { const side = e.defender === p2 ? 0 : 1; combo[side].n = prevStun[1 - side] && combo[side].t < 1.2 ? combo[side].n + 1 : 1; combo[side].t = 0; }
+          spawnHit(parts, e.x + (e.defender.x > e.attacker.x ? -18 : 18), GROUND - e.y + 20, heavy, e.type === 'block', e.kind);
           audio.sfx(e.type === 'block' ? 'block' : heavy ? 'heavyhit' : 'hit');
           if (e.type === 'hit') shake = Math.max(shake, heavy ? 0.25 : 0.12);
           if (e.type === 'hit' && e.attacker === p1) {
@@ -482,19 +549,19 @@ function FightScene(index) {
         if (e.type === 'assist') { audio.sfx('meow'); say('p1', ['Pamela, get them!', 'Go Pamela!', 'Pamela, attack!'][Math.floor(Math.random() * 3)], 1.4); stats.pamela = (stats.pamela || 0) + 1; }
         if (e.type === 'special' && e.who === p2) {
           const col = SPECIAL_COLORS[e.id] || '#33e0ff';
-          if (!seenSpecials.has(e.id)) { seenSpecials.add(e.id); showBanner(e.name, col); }
+          if (!seenSpecials.has(e.id)) { seenSpecials.add(e.id); showBanner(e.name, col, true); }
           else parts.push({ type: 'word', text: e.name, x: p2.x, y: GROUND - p2.h - 40, vx: 0, vy: -40, life: 1.2, t: 0, size: 26, color: col });
           audio.special(e.id);
           const line = SPECIAL_LINES[e.id];
           if (line) say('p2', line[Math.floor(Math.random() * line.length)], 1.8);
         }
-        if (e.type === 'launch') { shake = Math.max(shake, 0.3); audio.sfx('heavyhit'); audio.sfx('whoosh'); parts.push({ type: 'word', text: 'UPPERCUT!', x: e.who.x, y: GROUND - e.who.h - 30, vx: 0, vy: -70, life: 0.9, t: 0, size: 34, color: '#ff9f1c' }); }
-        if (e.type === 'quake') { shake = Math.max(shake, 0.45); audio.sfx('heavyhit'); for (let i = 0; i < 8; i++) parts.push({ type: 'spark', x: e.who.x + (Math.random() - 0.5) * 140, y: GROUND - 4, vx: (Math.random() - 0.5) * 300, vy: -150 - Math.random() * 200, life: 0.6, t: 0, size: 6 + Math.random() * 5, color: '#c9b79c' }); }
+        if (e.type === 'launch') { hitstop = Math.max(hitstop, 0.11); shake = Math.max(shake, 0.3); audio.sfx('heavyhit'); audio.sfx('whoosh'); parts.push({ type: 'word', text: 'UPPERCUT!', x: e.who.x, y: GROUND - e.who.h - 30, vx: 0, vy: -70, life: 0.9, t: 0, size: 34, color: '#ff9f1c' }); }
+        if (e.type === 'quake') { spawnDust(parts, e.who.x, GROUND, 10); shake = Math.max(shake, 0.45); audio.sfx('heavyhit'); for (let i = 0; i < 8; i++) parts.push({ type: 'spark', x: e.who.x + (Math.random() - 0.5) * 140, y: GROUND - 4, vx: (Math.random() - 0.5) * 300, vy: -150 - Math.random() * 200, life: 0.6, t: 0, size: 6 + Math.random() * 5, color: '#c9b79c' }); }
         if (e.type === 'teleport') { flash = 0.25; flashColor = '#9b6bff'; audio.sfx('whoosh'); }
         if (e.type === 'dizzy' && e.who === p1) say('p1', 'My ears!! Who listens to this?!', 2);
         if (e.type === 'stun' && e.who === p1) { stats.stuns++; parts.push({ type: 'word', text: 'STUNNED!', x: p1.x, y: GROUND - p1.h - 30, vx: 0, vy: -50, life: 1, t: 0, size: 30, color: '#ffd166' }); }
         if (e.type === 'slow' && e.who === p1) say('p1', 'Why do I feel so... grey...', 1.8);
-        if (e.type === 'jump') audio.sfx('jump');
+        if (e.type === 'jump') { audio.sfx('jump'); spawnDust(parts, e.who.x, GROUND, 4); }
         if (e.type === 'round_end') {
           const perfect = match.perfect;
           showBanner(e.winner === 'p1' ? (perfect ? 'PERFECT!' : 'K.O.!') : 'K.O.', e.winner === 'p1' ? '#ff5c8a' : '#9b6bff');
@@ -502,6 +569,24 @@ function FightScene(index) {
           if (e.winner === 'p1' && Math.random() < 0.6) say('p1', ['Honk honk, loser.', 'That was for the bucket!', 'Silly goose: 1. You: zero.'][Math.floor(Math.random() * 3)], 2.2);
         }
       }
+
+      [p1, p2].forEach((f, i) => {
+        // dust when landing, afterimages while dashing or diving
+        const air = !f.onGround;
+        if (airborne[i] && !air && f.state !== 'ko') spawnDust(parts, f.x, GROUND, 6);
+        airborne[i] = air;
+        const a = f.attack, d = a && ATTACKS[a.type];
+        const dashing = !!(a && a.phase !== 'recovery' && ((d && d.dash) || (a.type === 'dive' && a.phase === 'active') || (a.type === 'pound' && a.phase === 'active')));
+        const tr = trails[i];
+        if (dashing && (tr.lastX === undefined || Math.abs(f.x - tr.lastX) > 22 || Math.abs(f.y - tr.lastY) > 22)) {
+          if (tr.lastX === undefined && f.onGround) spawnDust(parts, f.x, GROUND, 5, -f.facing);
+          tr.push({ x: f.x, y: f.y, life: 0.2 }); tr.lastX = f.x; tr.lastY = f.y;
+        }
+        if (!dashing) tr.lastX = undefined;
+        for (const g of tr) g.life -= dt;
+        while (tr.length && tr[0].life <= 0) tr.shift();
+        if (f.dizzy > 0 && Math.random() < 0.01) parts.push({ type: 'word', text: '♪', x: f.x + (Math.random() - 0.5) * 60, y: GROUND - f.h - 20, vx: 0, vy: -50, life: 0.8, t: 0, size: 22, color: '#33e0ff' });
+      });
 
       if (match.phase === 'intro' && match.phaseT < 0.05) showBanner(isNathan ? 'THE VOID' : `ROUND ${match.round}`, '#fff');
 
@@ -521,16 +606,37 @@ function FightScene(index) {
       }
     },
     draw(c) {
+      // smooth drawing between simulation steps
+      const movers = [p1, p2, ...match.world.projectiles, ...match.world.assists];
+      const saved = movers.map((o) => [o.x, o.y]);
+      for (const o of movers) {
+        if (o.px === undefined || Math.abs(o.x - o.px) > 80) continue;
+        o.x = o.px + (o.x - o.px) * renderAlpha; o.y = o.py + (o.y - o.py) * renderAlpha;
+      }
+      if (hitstop > 0 && hitVictim) hitVictim.x += Math.sin(T * 95) * 3.5 * Math.min(1, hitstop / 0.05);
+      // camera: follows the fighters, zooms in a little when they are close, shakes on impact
+      const [sx, sy] = shakeOffset();
+      const z = Math.max(1, cam.z, 1 + (Math.abs(sx) * 2 + 2) / 960, 1 + (Math.abs(sy) * 2 + 2) / 540);
+      const hw = 480 / z, hh = 270 / z;
+      const cx = Math.max(hw, Math.min(960 - hw, cam.x - sx / z)), cy = Math.max(hh, Math.min(540 - hh, cam.y - sy / z));
       c.save();
+      c.translate(480, 270); c.scale(z, z); c.translate(-cx, -cy);
       drawStage(c, opp.stage, T, extra);
       if (isNathan) drawCheerToerna(c, 70, T, sillyMode || (climax && climax.stage !== 'enough' && climax.stage !== 'title'));
       for (const pr of match.world.projectiles) drawProjectile(c, pr, T);
+      [p1, p2].forEach((f, i) => {
+        for (const g of trails[i]) {
+          const ox = f.x, oy = f.y;
+          c.save(); c.globalAlpha = 0.28 * Math.max(0, g.life / 0.2); f.x = g.x; f.y = g.y;
+          drawFighter(c, f, T, { ghost: true }); c.restore();
+          f.x = ox; f.y = oy;
+        }
+      });
       const order = p1.attack ? [p2, p1] : [p1, p2];
       for (const f of order) {
-        if (f.dizzy > 0 && Math.random() < 0.02) parts.push({ type: 'word', text: '♪', x: f.x + (Math.random() - 0.5) * 60, y: GROUND - f.h - 20, vx: 0, vy: -50, life: 0.8, t: 0, size: 22, color: '#33e0ff' });
         if (finisher && f === p2) {
-          c.save(); const s = finisher.done ? Math.max(0.05, 1 - finisher.t * 0.4) : 1;
-          c.translate(p2.x, GROUND); c.scale(s, s); c.rotate(finisher.done ? finisher.t * 8 : Math.sin(T * 12) * 0.08); c.translate(-p2.x, -GROUND);
+          c.save(); const s2 = finisher.done ? Math.max(0.05, 1 - finisher.t * 0.4) : 1;
+          c.translate(p2.x, GROUND); c.scale(s2, s2); c.rotate(finisher.done ? finisher.t * 8 : Math.sin(T * 12) * 0.08); c.translate(-p2.x, -GROUND);
           drawFighter(c, p2, T); c.restore();
         } else drawFighter(c, f, T, { aura: f === p1 && sillyMode, freed: false });
       }
@@ -550,9 +656,14 @@ function FightScene(index) {
         else if (bb.who === 'detective') bubble(c, 250, 330, bb.text, '#d8fff8');
         else if (bb.who === 'toerna') bubble(c, 90, 370, bb.text, '#dff0ff');
       }
-      drawHUD(c, match, ghost, T, { silly: sillyMode, infinite: isNathan, touch: isTouch() });
+      if (climax && climax.stage === 'enough') bubble(c, p2.x, GROUND - p2.h - 20, CLIMAX.nathanEnough, '#f1e9ff');
+      c.restore();
+      movers.forEach((o, i) => { o.x = saved[i][0]; o.y = saved[i][1]; });
+
+      // HUD and overlays stay still while the camera moves
+      drawHUD(c, match, ghost, T, { silly: sillyMode, infinite: isNathan, touch: isTouch(), portraits, combo });
       drawPamelaIcon(c, p1);
-      if (bannerText && bannerT < 1.4) banner(c, bannerText, bannerT, bannerColor, bannerText.length > 12 ? 52 : 84);
+      if (bannerText && bannerT < 1.4) { if (bannerSmall) banner(c, bannerText, bannerT, bannerColor, 44, 165); else banner(c, bannerText, bannerT, bannerColor, bannerText.length > 12 ? 52 : 84); }
       if (superFx && superFx.phase === 'cutin') drawSuperCutin(c);
       if (climax) drawClimax(c);
       if (finisher && !finisher.done && finisher.t > 0.6) {
@@ -561,9 +672,18 @@ function FightScene(index) {
         c.globalAlpha = 1;
       }
       if (paused) drawPause(c);
-      c.restore();
     },
   };
+
+  function updateCam(dt) {
+    let tx = (p1.x + p2.x) / 2, ty = 284 - Math.min(40, Math.max(p1.y, p2.y) * 0.2);
+    let tz = 1 + 0.08 * Math.max(0, Math.min(1, (560 - Math.abs(p1.x - p2.x)) / 380));
+    if (superFx && superFx.phase !== 'cutin') { tz = 1.12; tx = superFx.who.x + superFx.who.facing * 120; }
+    if (match.phase === 'ko' && match.phaseT < 1.4) { const loser = match.roundWinner === 'p1' ? p2 : p1; tz = 1.12; tx = loser.x; }
+    if (climax || finisher || match.phase === 'over') { tz = 1; tx = 480; ty = 270; }
+    const k = 1 - Math.exp(-dt * (climax || finisher ? 10 : 4));
+    cam.z += (tz - cam.z) * k; cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  }
 
   function drawSuperCutin(c) {
     const f = superFx.who, t = superFx.t, mine = f === p1, u = superFx.u;
@@ -622,8 +742,7 @@ function FightScene(index) {
 
   function drawClimax(c) {
     const cl = climax;
-    if (cl.stage === 'enough') bubble(c, p2.x, GROUND - p2.h - 20, CLIMAX.nathanEnough, '#f1e9ff');
-    if (cl.stage === 'title') banner(c, CLIMAX.title, cl.t, '#d9c7ff', 96, 250);
+    if (cl.stage === 'title') banner(c, CLIMAX.title, cl.t, '#d9c7ff', 96, 250, 99);
     if (cl.stage === 'despair' || cl.stage === 'cheer' || cl.stage === 'mash') {
       c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(0, 170, W, 120);
       c.font = 'italic 700 46px Fredoka, system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff';
@@ -649,10 +768,7 @@ function FightScene(index) {
   function drawPause(c) {
     c.fillStyle = 'rgba(20,10,30,0.7)'; c.fillRect(0, 0, W, H);
     outlined(c, 'PAUSED', 480, 180, 60, '#fff', '#ff5c8a', 'center', 10);
-    ['Resume', 'Restart fight', 'Back to title'].forEach((l, i) => {
-      rr(c, 360, 220 + i * 56, 240, 44, 16); c.fillStyle = i === pauseSel ? '#ff5c8a' : 'rgba(255,255,255,0.9)'; c.fill();
-      c.font = font(22); c.fillStyle = i === pauseSel ? '#fff' : '#2a1f2d'; c.textAlign = 'center'; c.fillText(l, 480, 250 + i * 56);
-    });
+    menu(c, ['Resume', 'Restart fight', 'Back to title'].map((label) => ({ label })), pauseSel, pauseA, 360, 220, 240, 44, 56, T);
   }
   function choosePause() {
     audio.sfx('select');
@@ -660,6 +776,25 @@ function FightScene(index) {
     else if (pauseSel === 1) go(FightScene(index));
     else go(TitleScene());
   }
+}
+
+// Small head shots for the health bars, drawn once per fighter into an offscreen canvas.
+const portraitCache = {};
+function portraitImg(id, facing) {
+  const key = id + facing;
+  if (portraitCache[key]) return portraitCache[key];
+  const S = 128;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d');
+  const f = puppet(id, 0, facing);
+  const goose = id === 'goose' || id === 'toerna';
+  const Hh = (LOOKS[id] || {}).h || 150;
+  const hx = (goose ? 26 : 4) * facing, hy = goose ? -108 : -0.9 * Hh - (id === 'doomscroll' ? 6 : id === 'nathan' ? 4 : 0);
+  const zoom = goose ? 1.35 : id === 'doomscroll' ? 0.95 : id === 'nathan' ? 1.15 : id === 'barry' ? 1.2 : 1.45;
+  c.translate(S / 2, S / 2 + 4); c.scale(zoom, zoom); c.translate(-hx, -(GROUND + hy));
+  try { drawFighter(c, f, 1, { freed: false }); } catch (err) { console.error(err); }
+  portraitCache[key] = cv;
+  return cv;
 }
 
 function drawPamelaIcon(c, p1) {
@@ -696,6 +831,9 @@ function RewardScene(index, stats) {
     draw(c) {
       drawStage(c, 'home', T);
       drawParts(c, parts);
+      const k = Math.min(1, t * 3.5), pop = 0.85 + 0.15 * k + Math.sin(k * Math.PI) * 0.06;
+      c.save(); c.translate(480, 270); c.scale(pop, pop); c.translate(-480, -270); c.globalAlpha = k;
+      rr(c, 200, 58, 560, 440, 28); c.fillStyle = 'rgba(42,31,45,0.25)'; c.fill();
       rr(c, 200, 50, 560, 440, 28); c.fillStyle = 'rgba(255,247,251,0.97)'; c.fill(); c.strokeStyle = '#2a1f2d'; c.lineWidth = 4; c.stroke();
       outlined(c, 'YOU WIN!', 480, 115, 56, '#ff5c8a', '#2a1f2d', 'center', 10);
       if (opp.reward) {
@@ -710,6 +848,7 @@ function RewardScene(index, stats) {
       c.globalAlpha = t > 0.8 ? 0.6 + Math.sin(T * 4) * 0.4 : 0;
       c.fillText(isTouch() ? 'Tap to continue' : 'Press PECK to continue', 480, 450);
       c.globalAlpha = 1;
+      c.restore();
     },
   };
 }
@@ -717,7 +856,7 @@ function RewardScene(index, stats) {
 // ---------- Lose ----------
 function LoseScene(index) {
   const opp = OPPONENTS[index];
-  let sel = 0;
+  let sel = 0, selA = 0;
   const opts = () => [
     { label: 'Try again', act: () => go(FightScene(index)) },
     save.difficulty === 'normal' ? { label: 'Try again on Silly (easy)', act: () => { save.difficulty = 'silly'; persist(); go(FightScene(index)); } } : null,
@@ -728,8 +867,9 @@ function LoseScene(index) {
     enter() { audio.stopMusic(); },
     update(dt, b) {
       const o = opts();
-      if (b.pressed.down) sel = (sel + 1) % o.length;
-      if (b.pressed.up) sel = (sel + o.length - 1) % o.length;
+      if (b.pressed.down) { sel = (sel + 1) % o.length; audio.sfx('text'); }
+      if (b.pressed.up) { sel = (sel + o.length - 1) % o.length; audio.sfx('text'); }
+      selA += (sel - selA) * (1 - Math.exp(-20 * dt));
       if (b.pressed.light || b.pressed.start) { audio.sfx('select'); o[sel].act(); }
     },
     tap(x, y) { opts().forEach((it, i) => { const r = rect(i); if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) it.act(); }); },
@@ -739,10 +879,7 @@ function LoseScene(index) {
       outlined(c, 'Oh no!', 480, 110, 64, '#fff', '#9b6bff', 'center', 10);
       bubble(c, 480, 220, opp.lose[0].text, '#f1e9ff', 520);
       c.font = font(20); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('But a silly goose never gives up.', 480, 265);
-      opts().forEach((it, i) => {
-        const r = rect(i); rr(c, r.x, r.y, r.w, r.h, 16); c.fillStyle = i === sel ? '#ff5c8a' : 'rgba(255,255,255,0.9)'; c.fill();
-        c.font = font(21); c.fillStyle = i === sel ? '#fff' : '#2a1f2d'; c.fillText(it.label, 480, r.y + 29);
-      });
+      menu(c, opts(), sel, selA, 330, 290, 300, 44, 54, T, 21);
     },
   };
 }
@@ -829,23 +966,47 @@ function MemoriesScene(firstTime = false) {
 function esc(s) { return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 
 // ---------- Main loop ----------
+// The game simulates in fixed 1/120 s steps, so movement and timing are identical at 30, 60
+// or 120 fps. Drawing happens once per display frame and interpolates positions between steps.
+const STEP = 1 / 120;
 let last = performance.now();
+let acc = 0;
+let pendPressed = {}, pendAny = false;
+function shakeOffset() {
+  if (shake <= 0) return [0, 0];
+  const a = 16 * Math.pow(Math.min(1.2, shake), 1.4);
+  return [a * (Math.sin(T * 61.3) + Math.sin(T * 97.1) * 0.5) / 1.5, a * (Math.sin(T * 71.7 + 1.3) + Math.sin(T * 89.9) * 0.5) / 1.5];
+}
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const frameDt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
-  T += dt;
+  T += frameDt;
   const b = input.poll();
   if (b.any) audio.unlock();
-  try { scene.update(dt, b); } catch (err) { console.error(err); }
-  shake = Math.max(0, shake - dt);
-  flash = Math.max(0, flash - dt);
+  // presses are kept until a simulation step has seen them, so no tap is ever lost
+  for (const k in b.pressed) if (b.pressed[k]) pendPressed[k] = true;
+  if (b.any) pendAny = true;
+  acc += frameDt;
+  let n = 0;
+  while (acc >= STEP && n < 12) {
+    const bb = { ...b, pressed: pendPressed, any: pendAny };
+    pendPressed = {}; pendAny = false;
+    try { scene.update(STEP, bb); } catch (err) { console.error(err); }
+    acc -= STEP; n++;
+  }
+  if (n >= 12) acc = 0;
+  renderAlpha = acc / STEP;
+  shake = Math.max(0, shake - frameDt * 1.6);
+  flash = Math.max(0, flash - frameDt);
+  fade = Math.max(0, fade - frameDt * 3.2);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.save();
-  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 24, (Math.random() - 0.5) * shake * 24);
+  if (!scene.ownCamera) { const [sx, sy] = shakeOffset(); if (sx || sy) ctx.translate(sx, sy); }
   try { scene.draw(ctx, T); } catch (err) { console.error(err); }
   ctx.restore();
-  if (flash > 0) { ctx.globalAlpha = Math.min(1, flash * 1.5); ctx.fillStyle = flashColor; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if (flash > 0) { ctx.globalAlpha = Math.min(0.85, flash * 1.4); ctx.fillStyle = flashColor; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if (fade > 0) { ctx.globalAlpha = fade * fade * (3 - 2 * fade); ctx.fillStyle = '#1a0f1f'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   requestAnimationFrame(frame);
 }
 
@@ -861,6 +1022,7 @@ async function boot() {
   else if (s === 'intro') go(CutsceneScene({ ...INTRO, onDone: () => startStage(0) }));
   else if (s === 'ending') go(CutsceneScene({ ...ENDING, onDone: () => go(MemoriesScene(true)) }));
   else if (s === 'memories') go(MemoriesScene());
+  else if (s === 'gallery') go(GalleryScene(qs.get('pose') || 'idle', qs.get('phase') || 'active'));
   else if (s === 'reward') go(RewardScene(+(qs.get('stage') || 0), { honks: 3, hits: 12, stuns: 2 }));
   else go(BootScene());
   window.__game = { get scene() { return scene; }, go, FightScene, input };
