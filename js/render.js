@@ -221,6 +221,7 @@ export function dialogBox(ctx, speaker, text, shown, t, hint) {
 
 // ---------- Particles ----------
 const WORDS = ['BONK!', 'PECK!', 'SLAP!', 'HONK!', 'POW!', 'WHAM!'];
+const HIT_WORDS = { projectile: 'HONK!', honk: 'HONK!!', assist: 'SCRATCH!', assist_drop: 'MEOW!!', hairball: 'EWW!', jasper: '♪ OUCH ♪', dive: 'DIVE BOMB!', sweep: 'SWEEP!', overhead: 'SLAM!', throw: 'YEET!' };
 export function spawnHit(parts, x, y, heavy, blocked, kind) {
   // a short, sharp impact flash + shockwave ring read better than particles alone
   parts.push({ type: 'burst', x, y, vx: 0, vy: 0, life: heavy ? 0.16 : 0.12, t: 0, size: blocked ? 34 : heavy ? 74 : 50, color: blocked ? '#bfe3f2' : '#fff6c9', rot: Math.random() * 3 });
@@ -231,7 +232,7 @@ export function spawnHit(parts, x, y, heavy, blocked, kind) {
     parts.push({ type: blocked ? 'spark' : Math.random() < 0.4 ? 'heart' : 'star', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life: 0.5 + Math.random() * 0.3, t: 0, size: 6 + Math.random() * 6, color: blocked ? '#bfe3f2' : ['#ff5c8a', '#ffd166', '#fff', '#ff9f1c'][i % 4] });
   }
   if (!blocked && kind !== 'super') {
-    const word = kind === 'projectile' ? 'HONK!' : kind === 'assist' ? 'SCRATCH!' : kind === 'jasper' ? '♪ OUCH ♪' : kind === 'dive' ? 'DIVE BOMB!' : WORDS[Math.floor(Math.random() * WORDS.length)];
+    const word = HIT_WORDS[kind] || WORDS[Math.floor(Math.random() * WORDS.length)];
     parts.push({ type: 'word', text: word, x: x + (Math.random() - 0.5) * 40, y: y - 30, vx: 0, vy: -60, life: 0.7, t: 0, size: heavy ? 40 : 30, color: '#ffd166' });
   }
 }

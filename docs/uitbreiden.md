@@ -25,3 +25,9 @@ Korte gids voor de volgende fase (nieuwe vijanden, bosses en moves).
 ## Testen
 
 `node --test tests/*.test.mjs`. Debug-links: `?scene=fight&stage=5`, `?scene=ending`, `?scene=memories`, `?scene=gallery`.
+
+## Moves (13 dec)
+
+- Nieuw voor iedereen: sweep (← + SLAP, laag), Honk Slam (→ + SLAP, overhead), worp (BLOCK + PECK, onblokbaar), breaker (→ + BLOCK tijdens een combo, ½ meter), amplified HONK (BLOCK + HONK, ¼ meter). Laag blokken = ↓ + BLOCK. In `ATTACKS` betekent `hits: 'low'` dat je laag moet blokken en `hits: 'overhead'` dat je hoog moet blokken.
+- Pamela (`PAMELA_MOVES` in `fighter.js`, logica in `updateAssists` in `combat.js`, tekening in `drawPamela` in `art.js`): niets = pounce, ↑ = val uit de lucht (stun), ↓ = haarbal (vertraagt), ← = dutje (houdt projectielen tegen).
+- FINISH THEM: bij de beslissende K.O. tegen een gewone vijand geeft ↓ → HONK een SILLYALITY (vijand wordt cadeau ingepakt). Teksten per vijand in `SILLY_LINES` in `main.js`. Niet bij Toerna en Nathan (Nathan heeft zijn eigen finale).

@@ -1,6 +1,6 @@
 // Simple, readable fighting AI. Picks an intent every `reaction` seconds.
 import { emptyButtons } from './input.js';
-import { SPECIALS } from './fighter.js';
+import { SPECIALS, ATTACKS, BREAKER_COST } from './fighter.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -30,6 +30,7 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
   let hold = 0;
   let blockDecidedFor = null;
   let specialId = null;
+  let breakerFor = null;
 
   function decide(self, foe, dt, world) {
     const b = emptyButtons();
@@ -52,6 +53,12 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
         else if (p.jumpRate && rng() < p.jumpRate) { intent = 'jump'; hold = 0.1; }
       }
     } else blockDecidedFor = null;
+
+    // Breaker: sometimes bursts out of a combo when it has the meter for it.
+    if (self.state === 'hitstun' && self.meter >= BREAKER_COST && breakerFor !== self.hp) {
+      breakerFor = self.hp;
+      if (rng() < (silly ? 0.06 : 0.22)) { pressed.block = b.block = true; b[toward] = true; return b; }
+    }
 
     timer -= dt;
     hold -= dt;
@@ -77,7 +84,14 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
     }
 
     switch (intent) {
-      case 'block': b.block = true; if (hold <= 0) intent = 'wait'; break;
+      case 'block': {
+        b.block = true;
+        // block low against lows, high against everything else
+        const fa = foe.attack && ATTACKS[foe.attack.type];
+        if (fa && fa.hits === 'low') b.down = true;
+        if (hold <= 0) intent = 'wait';
+        break;
+      }
       case 'jump': b.up = true; intent = 'wait'; break;
       case 'approach': b[toward] = true; break;
       case 'retreat': b[away] = true; break;
@@ -96,10 +110,14 @@ export function createAI(profile, difficulty = 'normal', rng = Math.random) {
       case 'attack': {
         if (dist > p.range) { b[toward] = true; break; }
         const r = rng();
-        if (r < 0.5) pressed.light = b.light = true;
-        else if (r < 0.72) pressed.heavy = b.heavy = true;
-        else if (r < 0.82) { b.down = true; pressed.heavy = b.heavy = true; }
-        else { b.down = true; pressed.light = b.light = true; }
+        if (foe.state === 'block' && dist < 80 && r < 0.45) { b.block = true; pressed.light = b.light = true; } // throw a turtle
+        else if (r < 0.42) pressed.light = b.light = true;
+        else if (r < 0.6) pressed.heavy = b.heavy = true;
+        else if (r < 0.68) { b.down = true; pressed.heavy = b.heavy = true; }
+        else if (r < 0.78) { b.down = true; pressed.light = b.light = true; }
+        else if (r < 0.87) { b[away] = true; pressed.heavy = b.heavy = true; } // sweep
+        else if (r < 0.95) { b[toward] = true; pressed.heavy = b.heavy = true; } // overhead
+        else { b.block = true; pressed.light = b.light = true; } // throw
         intent = rng() < p.aggression * 0.6 ? 'attack' : 'wait';
         timer = Math.max(timer, 0.18);
         break;

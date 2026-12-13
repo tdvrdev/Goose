@@ -7,7 +7,7 @@ export const ATTACKS = {
   light: { startup: 0.06, active: 0.09, recovery: 0.13, dmg: 6, range: 78, yLow: 40, yHigh: 120, kb: 160, stun: 0.28 },
   heavy: { startup: 0.15, active: 0.1, recovery: 0.26, dmg: 12, range: 98, yLow: 20, yHigh: 110, kb: 320, stun: 0.42 },
   uppercut: { startup: 0.12, active: 0.1, recovery: 0.42, dmg: 13, range: 82, yLow: 20, yHigh: 170, kb: 140, stun: 0.6, launch: 880 },
-  low: { startup: 0.08, active: 0.09, recovery: 0.18, dmg: 7, range: 90, yLow: 0, yHigh: 45, kb: 120, stun: 0.3 },
+  low: { startup: 0.08, active: 0.09, recovery: 0.18, dmg: 7, range: 90, yLow: 0, yHigh: 45, kb: 120, stun: 0.3, hits: 'low' },
   air: { startup: 0.05, active: 0.16, recovery: 0.1, dmg: 8, range: 70, yLow: -30, yHigh: 80, kb: 200, stun: 0.32 },
   dive: { startup: 0.06, active: 0.9, recovery: 0.18, dmg: 11, range: 72, yLow: -40, yHigh: 70, kb: 300, stun: 0.45 },
   rush: { startup: 0.1, active: 0.28, recovery: 0.3, dmg: 10, range: 70, yLow: 10, yHigh: 110, kb: 380, stun: 0.45, dash: 720 },
@@ -15,6 +15,11 @@ export const ATTACKS = {
   pound: { startup: 0.22, active: 3, recovery: 0.45, dmg: 14, range: 100, yLow: -40, yHigh: 120, kb: 420, stun: 0.5 },
   bellybump: { startup: 0.14, active: 0.3, recovery: 0.35, dmg: 12, range: 80, yLow: 10, yHigh: 140, kb: 560, stun: 0.5, dash: 640 },
   defib: { startup: 0.16, active: 0.3, recovery: 0.35, dmg: 13, range: 75, yLow: 20, yHigh: 120, kb: 300, stun: 0.5, dash: 760, effect: 'stun' },
+  // MK-style additions: a low sweep (back + heavy), an overhead (forward + heavy) and a throw (block + light).
+  // hits: 'low' must be blocked crouching (down + block), 'overhead' must be blocked standing.
+  sweep: { startup: 0.13, active: 0.1, recovery: 0.36, dmg: 9, range: 108, yLow: 0, yHigh: 36, kb: 120, stun: 0.6, hits: 'low', launch: 380 },
+  overhead: { startup: 0.27, active: 0.1, recovery: 0.3, dmg: 13, range: 94, yLow: 10, yHigh: 160, kb: 260, stun: 0.55, hits: 'overhead' },
+  throw: { startup: 0.06, active: 0.08, recovery: 0.42, dmg: 12, range: 62, yLow: 0, yHigh: 130, kb: 0, stun: 0.8, throw: true },
   super: { startup: 0.35, active: 0.3, recovery: 0.45, dmg: 25, range: 470, yLow: 0, yHigh: 170, kb: 720, stun: 1.0 },
   sillyality: { startup: 0.6, active: 0.6, recovery: 1.2, dmg: 999, range: 400, yLow: -50, yHigh: 300, kb: 1400, stun: 3 },
 };
@@ -36,6 +41,15 @@ export const SPECIALS = {
   teleport: { kind: 'teleport', name: 'NOTHING IS BEHIND YOU', cd: 5, range: [220, 900] },
 };
 export const ASSIST_COOLDOWN = 9;
+// Pamela's moves, picked with the direction held while calling her.
+export const PAMELA_MOVES = {
+  pounce: { cd: 9, name: 'POUNCE' },
+  drop: { cd: 10, name: 'CAT FROM ABOVE' },
+  hairball: { cd: 8, name: 'HAIRBALL' },
+  nap: { cd: 11, name: 'NAP TIME' },
+};
+export const BREAKER_COST = 50;
+export const AMP_COST = 25;
 const RUSH_COOLDOWN = 1.4;
 // Attack presses are remembered this long, so a button pressed a moment too early
 // (during recovery, a hit stun or a landing) still comes out as soon as the fighter is free.
@@ -72,6 +86,8 @@ export class Fighter {
     this.projCd = 0;
     this.rushCd = 0;
     this.assistCd = this.assistCd || 0;
+    this.assistMax = this.assistMax || ASSIST_COOLDOWN;
+    this.crouchBlock = false;
     this.spCd = {};
     this.dizzy = 0;
     this.stunned = 0;
@@ -91,7 +107,7 @@ export class Fighter {
   setState(s) { if (this.state !== s) { this.state = s; this.t = 0; } }
 
   hurtbox() {
-    const crouch = this.state === 'crouch' || (this.attack && this.attack.type === 'low');
+    const crouch = this.state === 'crouch' || ((this.state === 'block' || this.state === 'blockstun') && this.crouchBlock) || (this.attack && (this.attack.type === 'low' || this.attack.type === 'sweep'));
     const h = crouch ? this.h * 0.6 : this.h;
     return { x: this.x - this.w / 2, y: this.y, w: this.w, h };
   }
@@ -137,12 +153,35 @@ export class Fighter {
     }
     if (this.locked) { this.vx = 0; this.applyPhysics(dt, true); return; }
 
-    // Pamela can be called at any time, even while getting hit.
-    if ((b.pressed || {}).assist && this.cfg.assist && this.assistCd <= 0 && world) {
-      this.assistCd = ASSIST_COOLDOWN;
+    // Pamela can be called at any time, even while getting hit. The held direction picks her move:
+    // nothing = pounce, up = drop from the sky, down = hairball, away from the foe = nap (blocks projectiles).
+    if ((b.pressed || {}).assist && this.cfg.assist && world) {
       const dir = foe ? (foe.x >= this.x ? 1 : -1) : this.facing;
-      world.assists.push({ kind: this.cfg.assist, owner: this, target: foe, x: this.x - dir * 70, y: 0, dir, phase: 'run', t: 0 });
-      world.events.push({ type: 'assist', who: this });
+      const away = dir > 0 ? b.left : b.right;
+      const move = b.up ? 'drop' : b.down ? 'hairball' : away ? 'nap' : 'pounce';
+      if (this.assistCd <= 0) {
+        this.assistCd = this.assistMax = PAMELA_MOVES[move].cd;
+        const a = { kind: this.cfg.assist, move, owner: this, target: foe, x: this.x - dir * 70, y: 0, dir, phase: 'run', t: 0 };
+        if (move === 'drop') { a.phase = 'warn'; a.x = foe ? foe.x : this.x + dir * 200; }
+        if (move === 'hairball') a.stopAt = this.x + dir * 45;
+        if (move === 'nap') a.stopAt = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, this.x + dir * 80));
+        world.assists.push(a);
+        world.events.push({ type: 'assist', who: this, move });
+      }
+    }
+
+    // Breaker: toward + block while being comboed spends half a meter to shove the attacker away.
+    if (this.state === 'hitstun' && raw.block && foe && world && this.meter >= BREAKER_COST && this.hp > 0) {
+      const toward = foe.x >= this.x ? b.right : b.left;
+      if (toward) {
+        this.meter -= BREAKER_COST;
+        this.stun = 0; this.launched = false; this.stunImmune = Math.max(this.stunImmune, 1); this.dizzy = 0; this.stunned = 0;
+        this.setState(this.onGround ? 'idle' : 'jump');
+        foe.attack = null;
+        foe.takeHit(0, 620, 0.45, this.x, true);
+        world.events.push({ type: 'breaker', who: this, x: (this.x + foe.x) / 2, y: this.y + this.h * 0.55 });
+        return;
+      }
     }
 
     if (this.state === 'hitstun' || this.state === 'blockstun') {
@@ -176,13 +215,16 @@ export class Fighter {
       if (forward && this.rushCd <= 0 && this.onGround) { this.startAttack('rush'); return; }
       if (this.projCd <= 0 && world) {
         this.projCd = PROJECTILE.cooldown;
+        // Amplified: hold block while throwing to spend a quarter meter on a bigger, faster, stunning one.
+        const amp = !!b.block && this.meter >= AMP_COST;
+        if (amp) this.meter -= AMP_COST;
         world.projectiles.push({
-          owner: this, kind: this.projectileKind,
+          owner: this, kind: this.projectileKind, amp, heavy: amp, effect: amp ? 'stun' : undefined,
           x: this.x + this.facing * (this.w * 0.6), y: this.y + this.h * 0.55,
-          vx: this.facing * PROJECTILE.speed, w: PROJECTILE.w, h: PROJECTILE.h,
-          dmg: PROJECTILE.dmg, life: 2.5, t: 0,
+          vx: this.facing * PROJECTILE.speed * (amp ? 1.25 : 1), w: PROJECTILE.w * (amp ? 1.5 : 1), h: PROJECTILE.h * (amp ? 1.5 : 1),
+          dmg: amp ? 14 : PROJECTILE.dmg, life: 2.5, t: 0,
         });
-        world.events.push({ type: 'projectile', who: this });
+        world.events.push({ type: 'projectile', who: this, amp });
         this.startAttack('light');
         this.attack.hasHit = true; // the throw itself does no melee damage
         this.attack.cast = true;
@@ -190,12 +232,17 @@ export class Fighter {
       }
     }
     if (!this.onGround && (P.light || P.heavy)) { this.startAttack(P.heavy ? 'dive' : 'air'); return; }
-    if (P.heavy) { this.startAttack(b.down ? 'uppercut' : 'heavy'); return; }
+    if (P.light && b.block && this.onGround) { this.startAttack('throw'); return; }
+    if (P.heavy) {
+      const back = this.facing > 0 ? b.left : b.right;
+      this.startAttack(b.down ? 'uppercut' : back ? 'sweep' : forward ? 'overhead' : 'heavy');
+      return;
+    }
     if (P.light) { this.startAttack(b.down ? 'low' : 'light'); return; }
 
     if (!this.onGround) { this.applyPhysics(dt, false); return; }
 
-    if (b.block) { this.vx = 0; this.setState('block'); this.applyPhysics(dt, false); return; }
+    if (b.block) { this.vx = 0; this.crouchBlock = !!b.down; this.setState('block'); this.applyPhysics(dt, false); return; }
     if (b.down) { this.vx = 0; this.setState('crouch'); this.applyPhysics(dt, false); return; }
     if (b.up) {
       this.vy = this.jumpVel;
@@ -306,11 +353,13 @@ export class Fighter {
   }
 
   // Returns 'hit' | 'block'
-  takeHit(dmg, kb, stun, fromX, unblockable = false) {
+  // height: 'low' (block crouching), 'overhead' (block standing) or undefined (any block)
+  takeHit(dmg, kb, stun, fromX, unblockable = false, height) {
     const dir = fromX <= this.x ? 1 : -1;
     const blocking = this.state === 'block' || this.state === 'blockstun';
     const facingAttacker = (fromX - this.x) * this.facing >= 0;
-    if (blocking && facingAttacker && dmg < 500 && !unblockable) {
+    const rightHeight = height === 'low' ? this.crouchBlock : height === 'overhead' ? !this.crouchBlock : true;
+    if (blocking && facingAttacker && dmg < 500 && !unblockable && rightHeight) {
       this.hp = Math.max(0, this.hp - dmg * 0.2);
       this.vx = dir * kb * 0.4;
       this.stun = 0.12;

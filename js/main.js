@@ -1,9 +1,9 @@
 import { createInput, emptyButtons } from './input.js';
-import { Fighter, ATTACKS } from './fighter.js';
+import { Fighter, ATTACKS, PAMELA_MOVES } from './fighter.js';
 import { createMatch, applyEffect } from './combat.js';
 import { createAI } from './ai.js';
 import { OPPONENTS, SPEAKERS } from './opponents.js';
-import { drawFighter, drawProjectile, drawCheerToerna, drawBow, drawPamela, PAMELA, GROUND, LOOKS } from './art.js';
+import { drawFighter, drawProjectile, drawCheerToerna, drawBow, drawPamela, drawPamelaFace, GROUND, LOOKS } from './art.js';
 import { drawStage, heart } from './stages.js';
 import { drawHUD, banner, bubble, dialogBox, outlined, rr, font, menu, spawnHit, spawnConfetti, spawnDust, updateParts, drawParts, W, H } from './render.js';
 import { INTRO, ENDING, CLIMAX, BEFORE_FINAL, STAGE_MUSIC } from './story.js';
@@ -159,29 +159,70 @@ function TitleScene() {
 
 // ---------- How to play ----------
 function HowToScene() {
+  let page = 0;
+  const back = () => go(TitleScene());
   return {
-    update(dt, b) { if (b.any) go(TitleScene()); },
-    tap() { go(TitleScene()); },
+    update(dt, b) {
+      if (b.pressed.right && page === 0) { page = 1; audio.sfx('text'); }
+      else if (b.pressed.left && page === 1) { page = 0; audio.sfx('text'); }
+      else if (b.pressed.light || b.pressed.start || b.pressed.special || b.pressed.heavy) { if (page === 0) { page = 1; audio.sfx('text'); } else back(); }
+    },
+    tap() { if (page === 0) page = 1; else back(); },
     draw(c) {
       drawStage(c, 'home', T);
       rr(c, 40, 30, 880, 480, 24); c.fillStyle = 'rgba(255,247,251,0.95)'; c.fill(); c.strokeStyle = '#2a1f2d'; c.lineWidth = 4; c.stroke();
-      outlined(c, 'How to play', 480, 85, 42, '#ff5c8a', '#2a1f2d', 'center', 8);
-      const cols = [
-        ['Switch controller', ['Stick / D-pad: move', 'B: jump', 'Y: peck (light)', 'X: wing slap (heavy)', 'A: HONK (special)', 'L / R: block', 'ZL / ZR: call Pamela', '+: pause']],
-        ['Keyboard', ['Arrows / WASD: move', 'Up / Space: jump', 'J: peck', 'K: wing slap', 'L: HONK', 'Shift: block', 'O: call Pamela', 'Enter: pause']],
-        ['Touch', ['Left pad: move + jump', 'PECK: light', 'SLAP: heavy', 'HONK: special', 'BLOCK: block', 'PAMELA: cat attack', 'Tap: next line']],
-      ];
-      cols.forEach(([title, lines], i) => {
-        const x = 70 + i * 285;
-        outlined(c, title, x, 140, 24, '#9b6bff', 'rgba(0,0,0,0)', 'left', 0);
-        c.font = font(19); c.fillStyle = '#2a1f2d'; c.textAlign = 'left';
-        lines.forEach((l, j) => c.fillText(l, x, 172 + j * 27));
-      });
-      c.font = font(16); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
-      c.fillText('Down + peck = low peck.   Down + slap = UPPERCUT.   Forward + HONK = Goose Rush.', 480, 405);
-      c.fillText('In the air: peck = air peck, slap = DIVE BOMB.   Full meter: SLAP + HONK = SUPER.', 480, 430);
-      c.fillText('Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 455);
-      c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText('Press anything to go back', 480, 495); c.globalAlpha = 1;
+      if (page === 0) {
+        outlined(c, 'How to play', 480, 85, 42, '#ff5c8a', '#2a1f2d', 'center', 8);
+        const cols = [
+          ['Switch controller', ['Stick / D-pad: move', 'B: jump', 'Y: peck (light)', 'X: wing slap (heavy)', 'A: HONK (special)', 'L / R: block', 'ZL / ZR: call Pamela', '+: pause']],
+          ['Keyboard', ['Arrows / WASD: move', 'Up / Space: jump', 'J: peck', 'K: wing slap', 'L: HONK', 'Shift: block', 'O: call Pamela', 'Enter: pause']],
+          ['Touch', ['Left pad: move + jump', 'PECK: light', 'SLAP: heavy', 'HONK: special', 'BLOCK: block', 'PAMELA: cat attack', 'Tap: next line']],
+        ];
+        cols.forEach(([title, lines], i) => {
+          const x = 70 + i * 285;
+          outlined(c, title, x, 140, 24, '#9b6bff', 'rgba(0,0,0,0)', 'left', 0);
+          c.font = font(19); c.fillStyle = '#2a1f2d'; c.textAlign = 'left';
+          lines.forEach((l, j) => c.fillText(l, x, 172 + j * 27));
+        });
+        c.font = font(16); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
+        c.fillText('Pair your Joy-Cons in Bluetooth settings to play with them.', 480, 430);
+        c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText(isTouch() ? 'Tap for the move list' : 'Press PECK or → for the move list', 480, 480); c.globalAlpha = 1;
+      } else {
+        outlined(c, 'Move list', 480, 80, 40, '#ff5c8a', '#2a1f2d', 'center', 8);
+        c.font = font(14); c.fillStyle = '#9a7a8a'; c.textAlign = 'center';
+        c.fillText('→ = toward the enemy,  ← = away from the enemy', 480, 104);
+        const goose = [
+          ['Peck / Wing slap', 'PECK / SLAP'],
+          ['Low peck', '↓ + PECK'],
+          ['Uppercut', '↓ + SLAP'],
+          ['Sweep (block it low)', '← + SLAP'],
+          ['Honk Slam (block it high)', '→ + SLAP'],
+          ['Goose Toss (unblockable)', 'BLOCK + PECK'],
+          ['HONK / Goose Rush', 'HONK / → + HONK'],
+          ['Amplified HONK (¼ meter)', 'BLOCK + HONK'],
+          ['Breaker (½ meter)', '→ + BLOCK while hit'],
+          ['SUPER (full meter)', 'SLAP + HONK'],
+          ['Air peck / Dive bomb', 'PECK / SLAP in the air'],
+          ['Low block', '↓ + BLOCK'],
+        ];
+        const pam = [['Pounce', 'PAMELA'], ['Cat from above', '↑ + PAMELA'], ['Hairball (slows)', '↓ + PAMELA'], ['Nap time (stops shots)', '← + PAMELA']];
+        const row = (x, y, [name, input], w) => {
+          c.font = font(16); c.textAlign = 'left'; c.fillStyle = '#2a1f2d'; c.fillText(name, x, y);
+          c.textAlign = 'right'; c.fillStyle = '#ff2d7a'; c.fillText(input, x + w, y);
+        };
+        outlined(c, 'Silly Goose', 70, 136, 22, '#9b6bff', 'rgba(0,0,0,0)', 'left', 0);
+        goose.forEach((m, i) => row(70, 162 + i * 26, m, 430));
+        outlined(c, 'Pamela', 550, 136, 22, '#9b6bff', 'rgba(0,0,0,0)', 'left', 0);
+        pam.forEach((m, i) => row(550, 162 + i * 26, m, 330));
+        outlined(c, 'FINISH THEM!', 550, 300, 22, '#ff2d55', 'rgba(0,0,0,0)', 'left', 0);
+        c.font = font(16); c.textAlign = 'left'; c.fillStyle = '#2a1f2d';
+        c.fillText('On the final K.O., quickly press', 550, 326);
+        c.fillStyle = '#ff2d7a'; c.fillText('↓  →  HONK', 550, 350);
+        c.fillStyle = '#2a1f2d'; c.fillText('for a SILLYALITY.', 550, 374);
+        c.font = font(16); c.textAlign = 'center'; c.fillStyle = '#2a1f2d';
+        c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText(isTouch() ? 'Tap to go back' : 'Press PECK to go back', 480, 490); c.globalAlpha = 1;
+        drawPamelaFace(c, 860, 140, 1, T);
+      }
     },
   };
 }
@@ -192,7 +233,7 @@ function GalleryScene(pose = 'idle', phase = 'active') {
   const fs = ids.map((id) => puppet(id, 0, 1));
   function apply(f) {
     f.attack = null; f.flash = 0; f.y = 0; f.vy = 0; f.vx = 0; f.launched = false;
-    if (['light', 'heavy', 'uppercut', 'low', 'stomp', 'super', 'rush', 'cast'].includes(pose)) {
+    if (['light', 'heavy', 'uppercut', 'low', 'stomp', 'super', 'rush', 'cast', 'sweep', 'overhead', 'throw'].includes(pose)) {
       f.setState('attack'); f.attack = { type: pose === 'cast' ? 'light' : pose, phase, t: phase === 'recovery' ? 0.05 : 0.03, cast: pose === 'cast' };
     } else if (pose === 'walk') { f.setState('walk'); f.vx = 240; }
     else if (pose === 'hit') { f.setState('hitstun'); f.flash = 0.1; }
@@ -372,8 +413,60 @@ function FightScene(index) {
   }
   function showBanner(text, color = '#ff5c8a', small = false) { bannerText = text; bannerT = 0; bannerColor = color; bannerSmall = small; }
 
+  // FINISH THEM: on the deciding KO against a regular opponent, down, forward, HONK = SILLYALITY.
+  let finish = null, finishUsed = false, wrapped = false;
+  const canFinish = !isNathan && opp.id !== 'toerna';
+  function startFinish() {
+    finishUsed = true;
+    finish = { t: 0, seq: [], state: 'prompt' };
+    match.paused = true;
+    p2.hp = 0; p2.attack = null; p2.state = 'hitstun'; p2.stun = 9; p2.locked = true; p1.locked = true; p1.attack = null; p1.setState('idle');
+    match.world.projectiles = []; match.world.assists = [];
+    showBanner('FINISH THEM!', '#ff2d55');
+    audio.sfx('nathan'); shake = 0.4;
+  }
+  function endFinish() {
+    finish = null; match.paused = false; p1.locked = false; p2.locked = false; p2.stun = 0; p1.attack = null;
+  }
+  function updateFinish(dt, b) {
+    const f = finish; f.t += dt;
+    p1.anim += dt; p2.anim += dt;
+    if (f.state === 'prompt') {
+      p2.stunned = 1;
+      const P = b.pressed, fwd = p1.facing > 0 ? 'right' : 'left';
+      if (P.down) f.seq.push('D');
+      if (P[fwd]) f.seq.push('F');
+      if (P.special) f.seq.push('S');
+      f.seq = f.seq.slice(-3);
+      if (f.seq.join('') === 'DFS') {
+        f.state = 'silly'; f.t = 0; stats.silly = true;
+        p1.attack = { type: 'super', phase: 'startup', t: 0, fx: true };
+        audio.sfx('powerup'); flash = 0.3; flashColor = '#ff5c8a';
+      } else if (((P.light || P.heavy || P.special) && f.t > 0.8) || f.t > 5) { // ignore button mashing from the killing blow
+        spawnHit(parts, p2.x, GROUND - p2.h * 0.6, true, false, 'heavy'); audio.sfx('heavyhit'); shake = 0.4;
+        endFinish();
+      }
+      return;
+    }
+    // the sillyality itself
+    if (f.t > 0.7 && !f.honked) { f.honked = true; p1.attack = { type: 'super', phase: 'active', t: 0, fx: true }; audio.sfx('bighonk'); shake = 0.8; }
+    if (f.t > 1.6 && !wrapped) {
+      wrapped = true; p1.attack = null; p1.setState('victory');
+      spawnConfetti(parts, 90); spawnHit(parts, p2.x, GROUND - 60, true, false, 'super');
+      audio.sfx('win'); flash = 0.4; flashColor = '#fff';
+      showBanner('SILLYALITY!', '#ffd166');
+    }
+    if (f.t > 4.4) endFinish();
+  }
+  const SILLY_LINES = { doomscroll: 'Factory reset. Gift-wrapped.', barry: 'Order up: one gift-wrapped Barry.', professor: 'Graded, stamped and gift-wrapped.', dreamless: 'Discharged. With a bow on top.' };
+
   match.interceptKO = () => {
-    if (!isNathan || finisher) return !!finisher;
+    if (!isNathan) {
+      if (!canFinish || finishUsed || match.wins[0] < match.roundsToWin - 1) return false;
+      startFinish();
+      return true;
+    }
+    if (finisher) return true;
     finisher = { t: 0, done: false };
     match.paused = true;
     p2.hp = 0; p2.attack = null; p2.state = 'hitstun'; p2.locked = true; p1.locked = true; p1.attack = null; p1.setState('idle');
@@ -491,6 +584,7 @@ function FightScene(index) {
       for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].t > bubbles[i].life) bubbles.splice(i, 1);
       updateParts(parts, dt);
 
+      if (finish) { updateFinish(dt, b); return; }
       if (climax) { updateClimax(dt, b); return; }
       if (finisher) { updateFinisher(dt, b); return; }
 
@@ -546,7 +640,23 @@ function FightScene(index) {
           }
         }
         if (e.type === 'projectile') { if (e.who === p1) { stats.honks++; audio.sfx('honk'); } else audio.sfx('whoosh'); }
-        if (e.type === 'assist') { audio.sfx('meow'); say('p1', ['Pamela, get them!', 'Go Pamela!', 'Pamela, attack!'][Math.floor(Math.random() * 3)], 1.4); stats.pamela = (stats.pamela || 0) + 1; }
+        if (e.type === 'assist') {
+          audio.sfx('meow'); stats.pamela = (stats.pamela || 0) + 1;
+          const lines = { pounce: ['Pamela, get them!', 'Go Pamela!', 'Pamela, attack!'], drop: ['Pamela, from above!', 'Incoming cat!'], hairball: ['Pamela, do the gross thing!', 'Hairball! Ew!'], nap: ['Pamela, nap time!', 'Pamela, be a wall!'] }[e.move || 'pounce'];
+          say('p1', lines[Math.floor(Math.random() * lines.length)], 1.4);
+        }
+        if (e.type === 'catland') { shake = Math.max(shake, 0.25); spawnDust(parts, e.x, GROUND, 7); }
+        if (e.type === 'hairball') audio.sfx('grunt');
+        if (e.type === 'napblock') { audio.sfx('block'); parts.push({ type: 'word', text: '*purr*', x: e.x, y: GROUND - 90, vx: 0, vy: -50, life: 0.8, t: 0, size: 24, color: '#ffb3c7' }); spawnHit(parts, e.x, GROUND - 50, false, true, 'nap'); }
+        if (e.type === 'breaker') {
+          hitstop = Math.max(hitstop, 0.12); shake = Math.max(shake, 0.6); flash = 0.3; flashColor = '#ffd166';
+          audio.sfx('powerup'); audio.sfx('heavyhit');
+          parts.push({ type: 'ring', x: e.x, y: GROUND - e.y, vx: 0, vy: 0, life: 0.45, t: 0, size: 220, color: '#ffd166' });
+          showBanner('BREAKER!', '#ffd166', true);
+          if (e.who === p1) say('p1', 'Get OFF me!', 1.4);
+        }
+        if (e.type === 'throw') { shake = Math.max(shake, 0.35); audio.sfx('whoosh'); parts.push({ type: 'word', text: e.who === p1 ? 'GOOSE TOSS!' : 'THROWN!', x: e.x, y: GROUND - e.y - 60, vx: 0, vy: -60, life: 1, t: 0, size: 34, color: '#ff9f1c' }); }
+        if (e.type === 'projectile' && e.amp) { flash = 0.15; flashColor = '#ffd166'; audio.sfx('bighonk'); parts.push({ type: 'word', text: 'AMPLIFIED!', x: e.who.x, y: GROUND - e.who.h - 40, vx: 0, vy: -60, life: 0.9, t: 0, size: 26, color: '#ffd166' }); }
         if (e.type === 'special' && e.who === p2) {
           const col = SPECIAL_COLORS[e.id] || '#33e0ff';
           if (!seenSpecials.has(e.id)) { seenSpecials.add(e.id); showBanner(e.name, col, true); }
@@ -555,7 +665,7 @@ function FightScene(index) {
           const line = SPECIAL_LINES[e.id];
           if (line) say('p2', line[Math.floor(Math.random() * line.length)], 1.8);
         }
-        if (e.type === 'launch') { hitstop = Math.max(hitstop, 0.11); shake = Math.max(shake, 0.3); audio.sfx('heavyhit'); audio.sfx('whoosh'); parts.push({ type: 'word', text: 'UPPERCUT!', x: e.who.x, y: GROUND - e.who.h - 30, vx: 0, vy: -70, life: 0.9, t: 0, size: 34, color: '#ff9f1c' }); }
+        if (e.type === 'launch') { hitstop = Math.max(hitstop, 0.11); shake = Math.max(shake, 0.3); audio.sfx('heavyhit'); audio.sfx('whoosh'); parts.push({ type: 'word', text: e.kind === 'sweep' ? 'SWEPT!' : 'UPPERCUT!', x: e.who.x, y: GROUND - e.who.h - 30, vx: 0, vy: -70, life: 0.9, t: 0, size: 34, color: '#ff9f1c' }); }
         if (e.type === 'quake') { spawnDust(parts, e.who.x, GROUND, 10); shake = Math.max(shake, 0.45); audio.sfx('heavyhit'); for (let i = 0; i < 8; i++) parts.push({ type: 'spark', x: e.who.x + (Math.random() - 0.5) * 140, y: GROUND - 4, vx: (Math.random() - 0.5) * 300, vy: -150 - Math.random() * 200, life: 0.6, t: 0, size: 6 + Math.random() * 5, color: '#c9b79c' }); }
         if (e.type === 'teleport') { flash = 0.25; flashColor = '#9b6bff'; audio.sfx('whoosh'); }
         if (e.type === 'dizzy' && e.who === p1) say('p1', 'My ears!! Who listens to this?!', 2);
@@ -633,7 +743,16 @@ function FightScene(index) {
         }
       });
       const order = p1.attack ? [p2, p1] : [p1, p2];
+      if (finish && finish.state === 'silly' && !wrapped) { c.fillStyle = `rgba(20,5,30,${Math.min(0.55, finish.t)})`; c.fillRect(-50, -50, 1060, 640); }
       for (const f of order) {
+        if (f === p2 && wrapped) { drawGift(c, p2.x, finish ? finish.t - 1.6 : 9, T); continue; }
+        if (f === p2 && finish && finish.state === 'silly') {
+          const k = Math.max(0, Math.min(1, (finish.t - 0.7) / 0.9));
+          c.save(); const s2 = 1 - k * 0.5; c.translate(p2.x, GROUND - 60); c.rotate(k * k * 12); c.scale(s2, s2); c.translate(-p2.x, -GROUND + 60);
+          drawFighter(c, p2, T); c.restore();
+          if (finish.t > 0.7) drawRibbons(c, p2, k, T);
+          continue;
+        }
         if (finisher && f === p2) {
           c.save(); const s2 = finisher.done ? Math.max(0.05, 1 - finisher.t * 0.4) : 1;
           c.translate(p2.x, GROUND); c.scale(s2, s2); c.rotate(finisher.done ? finisher.t * 8 : Math.sin(T * 12) * 0.08); c.translate(-p2.x, -GROUND);
@@ -666,6 +785,19 @@ function FightScene(index) {
       if (bannerText && bannerT < 1.4) { if (bannerSmall) banner(c, bannerText, bannerT, bannerColor, 44, 165); else banner(c, bannerText, bannerT, bannerColor, bannerText.length > 12 ? 52 : 84); }
       if (superFx && superFx.phase === 'cutin') drawSuperCutin(c);
       if (climax) drawClimax(c);
+      if (finish && finish.state === 'prompt' && finish.t > 1.2) {
+        const pulse = 1 + Math.sin(T * 9) * 0.04;
+        c.save(); c.translate(480, 150); c.scale(pulse, pulse); outlined(c, 'FINISH THEM!', 0, 0, 56, '#ff2d55', '#2a1f2d', 'center', 11); c.restore();
+      }
+      if (finish && finish.state === 'prompt' && finish.t > 0.4) {
+        c.globalAlpha = 0.65 + Math.sin(T * 8) * 0.35;
+        outlined(c, isTouch() ? '▼  ▶  HONK  =  SILLYALITY' : '↓  →  HONK  =  SILLYALITY', 480, 200, 28, '#ffd166', '#2a1f2d', 'center', 8);
+        c.globalAlpha = 1;
+      }
+      if (finish && wrapped) {
+        const k = Math.min(1, (finish.t - 1.8) * 3);
+        if (k > 0) { c.globalAlpha = k; outlined(c, SILLY_LINES[opp.id] || 'Gift-wrapped.', 480, 335, 28, '#fff', '#ff2d7a', 'center', 8); c.globalAlpha = 1; }
+      }
       if (finisher && !finisher.done && finisher.t > 0.6) {
         c.globalAlpha = 0.6 + Math.sin(T * 8) * 0.4;
         outlined(c, isTouch() ? 'Tap HONK!' : 'Press SPECIAL (A / L)!', 480, 330, 32, '#fff', '#ff2d7a', 'center', 8);
@@ -802,13 +934,45 @@ function drawPamelaIcon(c, p1) {
   const ready = p1.assistCd <= 0;
   c.save();
   c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = ready ? '#fff' : 'rgba(255,255,255,0.45)'; c.fill();
-  c.strokeStyle = '#2a1f2d'; c.lineWidth = 2.5; c.stroke();
-  if (!ready) { c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p1.assistCd / 9)); c.closePath(); c.fillStyle = 'rgba(255,92,138,0.35)'; c.fill(); }
-  c.fillStyle = PAMELA.fur; c.strokeStyle = '#2a1f2d'; c.lineWidth = 1.5;
-  for (const ex of [-7, 7]) { c.beginPath(); c.moveTo(x + ex - 5, y - 4); c.lineTo(x + ex, y - 14); c.lineTo(x + ex + 5, y - 4); c.closePath(); c.fill(); c.stroke(); }
-  c.beginPath(); c.ellipse(x, y + 1, 11, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = PAMELA.eyes; c.fillRect(x - 6, y - 2, 3, 4); c.fillRect(x + 3, y - 2, 3, 4);
+  if (!ready) { c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p1.assistCd / (p1.assistMax || 9))); c.closePath(); c.fillStyle = 'rgba(255,92,138,0.35)'; c.fill(); }
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.strokeStyle = '#2a1f2d'; c.lineWidth = 2.5; c.stroke();
+  c.save(); c.beginPath(); c.arc(x, y, r - 1, 0, Math.PI * 2); c.clip();
+  c.globalAlpha = ready ? 1 : 0.55; drawPamelaFace(c, x - 1, y + 4, 0.75, T); c.restore();
   if (ready) outlined(c, 'PAMELA', x + 26, y + 6, 13, '#fff', '#2a1f2d', 'left', 4);
+  c.restore();
+}
+
+// A gift box with a big bow: what is left of an opponent after a SILLYALITY.
+function drawGift(c, x, t, time) {
+  const drop = Math.max(0, Math.min(1, t * 4));
+  const bounce = Math.abs(Math.sin(Math.max(0, t) * 7)) * 26 * Math.exp(-Math.max(0, t) * 2.5);
+  const y = GROUND - bounce - (1 - drop) * 120;
+  c.save();
+  c.globalAlpha = 0.25; c.beginPath(); c.ellipse(x, GROUND, 52, 9, 0, 0, Math.PI * 2); c.fillStyle = '#000'; c.fill(); c.globalAlpha = 1;
+  c.translate(x, y); c.rotate(Math.sin(time * 3) * 0.04);
+  rr(c, -44, -70, 88, 70, 8); c.fillStyle = '#ff5c8a'; c.fill(); c.strokeStyle = '#2a1f2d'; c.lineWidth = 3.5; c.stroke();
+  rr(c, -50, -84, 100, 20, 6); c.fillStyle = '#ff7aa2'; c.fill(); c.stroke();
+  c.fillStyle = '#fff'; c.fillRect(-8, -84, 16, 84); c.strokeRect(-8, -84, 16, 84);
+  c.fillStyle = 'rgba(255,255,255,0.6)';
+  for (const [hx, hy] of [[-30, -50], [26, -30], [-20, -18], [30, -58]]) { c.beginPath(); c.arc(hx, hy, 4, 0, Math.PI * 2); c.fill(); }
+  drawBow(c, 0, -88, 1.7, '#e8203f', Math.sin(time * 4) * 0.1);
+  // little tag
+  c.save(); c.translate(36, -72); c.rotate(0.3); rr(c, 0, 0, 46, 18, 4); c.fillStyle = '#fff7fb'; c.fill(); c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#2a1f2d'; c.font = font(9); c.textAlign = 'center'; c.fillText('from: goose ♥', 23, 12); c.restore();
+  c.restore();
+}
+
+function drawRibbons(c, f, k, time) {
+  c.save(); c.lineCap = 'round';
+  const n = 6, H2 = f.h * (1 - k * 0.5);
+  for (let i = 0; i < n; i++) {
+    const appear = Math.max(0, Math.min(1, k * 1.6 - i / n));
+    if (appear <= 0) continue;
+    const y = GROUND - 8 - (H2 * (i + 0.5)) / n, rx = (f.w * 0.75 + 10) * (1 - k * 0.4);
+    const a0 = time * 9 + i;
+    c.strokeStyle = '#2a1f2d'; c.lineWidth = 11; c.beginPath(); c.ellipse(f.x, y, rx, 12, -0.15, a0, a0 + Math.PI * 1.6 * appear); c.stroke();
+    c.strokeStyle = i % 2 ? '#e8203f' : '#ff5c8a'; c.lineWidth = 7; c.stroke();
+  }
   c.restore();
 }
 
@@ -844,7 +1008,7 @@ function RewardScene(index, stats) {
       }
       c.font = font(20); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
       c.fillText(`Honks: ${stats.honks}     Hits landed: ${stats.hits}     Pamela attacks: ${stats.pamela || 0}`, 480, 370);
-      c.fillText(`Times you got stunned: ${stats.stuns}`, 480, 398);
+      c.fillText(`Times you got stunned: ${stats.stuns}` + (stats.silly ? '     SILLYALITY: yes!' : ''), 480, 398);
       c.globalAlpha = t > 0.8 ? 0.6 + Math.sin(T * 4) * 0.4 : 0;
       c.fillText(isTouch() ? 'Tap to continue' : 'Press PECK to continue', 480, 450);
       c.globalAlpha = 1;
