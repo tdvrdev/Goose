@@ -9,6 +9,7 @@ import { drawHUD, banner, bubble, dialogBox, outlined, rr, font, menu, spawnHit,
 import { INTRO, ENDING, CLIMAX, BEFORE_FINAL, STAGE_MUSIC } from './story.js';
 import { MEMORIES } from './memories.js';
 import * as audio from './audio.js';
+import { createSuperSeq, stepSuperSeq, drawSuperSeq, SILLYALITIES, matchSillyality, finishLetters, SILLY_EVENTS, sillyByKind, sillyLine, spawnGore, stepGore, drawSillyality } from './finishers.js';
 import { loadSave, writeSave, defaultSave } from './save.js';
 
 const canvas = document.getElementById('game');
@@ -216,12 +217,13 @@ function HowToScene() {
         pam.forEach((m, i) => row(550, 162 + i * 26, m, 330));
         outlined(c, 'FINISH THEM!', 550, 300, 22, '#ff2d55', 'rgba(0,0,0,0)', 'left', 0);
         c.font = font(16); c.textAlign = 'left'; c.fillStyle = '#2a1f2d';
-        c.fillText('On the final K.O., quickly press', 550, 326);
-        c.fillStyle = '#ff2d7a'; c.fillText('↓  →  HONK', 550, 350);
-        c.fillStyle = '#2a1f2d'; c.fillText('for a SILLYALITY.', 550, 374);
+        c.fillText('On the final K.O., quickly enter:', 550, 324);
+        SILLYALITIES.forEach((sl, i) => row(550, 350 + i * 24, [sl.name[0] + sl.name.slice(1).toLowerCase().replace(/'s/, "'s"), sl.keys], 330));
+        c.font = font(13); c.textAlign = 'left'; c.fillStyle = '#9a7a8a';
+        c.fillText('Every enemy has their own SUPER too. Watch out.', 550, 456);
         c.font = font(16); c.textAlign = 'center'; c.fillStyle = '#2a1f2d';
         c.globalAlpha = 0.6 + Math.sin(T * 4) * 0.4; c.fillText(isTouch() ? 'Tap to go back' : 'Press PECK to go back', 480, 490); c.globalAlpha = 1;
-        drawPamelaFace(c, 860, 140, 1, T);
+        drawPamelaFace(c, 650, 124, 0.8, T);
       }
     },
   };
@@ -403,7 +405,7 @@ function FightScene(index) {
   const seenSpecials = new Set();
   let idleSaid = false;
   let climax = null, climaxDone = false, sillyMode = false;
-  let superFx = null, slowmo = 0;
+  let superFx = null, slowmo = 0, superSeq = null;
   let finisher = null;
   const extra = { detective: opp.stage === 'hospital' };
 
@@ -414,7 +416,7 @@ function FightScene(index) {
   function showBanner(text, color = '#ff5c8a', small = false) { bannerText = text; bannerT = 0; bannerColor = color; bannerSmall = small; }
 
   // FINISH THEM: on the deciding KO against a regular opponent, down, forward, HONK = SILLYALITY.
-  let finish = null, finishUsed = false, wrapped = false;
+  let finish = null, finishUsed = false, wrapped = false, remains = null;
   const canFinish = !isNathan && opp.id !== 'toerna';
   function startFinish() {
     finishUsed = true;
@@ -426,6 +428,7 @@ function FightScene(index) {
     audio.sfx('nathan'); shake = 0.4;
   }
   function endFinish() {
+    if (finish && finish.kind && finish.kind !== 'gift') remains = finish;
     finish = null; match.paused = false; p1.locked = false; p2.locked = false; p2.stun = 0; p1.attack = null;
   }
   function updateFinish(dt, b) {
@@ -433,19 +436,41 @@ function FightScene(index) {
     p1.anim += dt; p2.anim += dt;
     if (f.state === 'prompt') {
       p2.stunned = 1;
-      const P = b.pressed, fwd = p1.facing > 0 ? 'right' : 'left';
-      if (P.down) f.seq.push('D');
-      if (P[fwd]) f.seq.push('F');
-      if (P.special) f.seq.push('S');
-      f.seq = f.seq.slice(-3);
-      if (f.seq.join('') === 'DFS') {
-        f.state = 'silly'; f.t = 0; stats.silly = true;
-        p1.attack = { type: 'super', phase: 'startup', t: 0, fx: true };
+      const P = b.pressed;
+      const letters = finishLetters(P, p1.facing);
+      if (letters.length) f.seq = [...f.seq, ...letters].slice(-4);
+      const m = letters.length ? matchSillyality(f.seq) : null;
+      if (m) {
+        f.state = 'silly'; f.t = 0; f.kind = m.id; f.ei = 0; stats.silly = m.name;
+        p1.attack = m.id === 'gift' || m.id === 'pop' ? { type: 'super', phase: 'startup', t: 0, fx: true } : null;
+        if (m.id === 'snack') say('p1', 'Pamela... dinner time.', 1.6);
+        if (m.id === 'stomp') say('p1', 'Look up.', 1.4);
         audio.sfx('powerup'); flash = 0.3; flashColor = '#ff5c8a';
-      } else if (((P.light || P.heavy || P.special) && f.t > 0.8) || f.t > 5) { // ignore button mashing from the killing blow
+      } else if (((P.light || P.heavy || P.special || P.assist) && f.t > 0.8) || f.t > 6) { // ignore button mashing from the killing blow
         spawnHit(parts, p2.x, GROUND - p2.h * 0.6, true, false, 'heavy'); audio.sfx('heavyhit'); shake = 0.4;
         endFinish();
       }
+      return;
+    }
+    if (f.kind !== 'gift') {
+      const evs = SILLY_EVENTS[f.kind] || [];
+      while (f.ei < evs.length && evs[f.ei].at <= f.t) {
+        const e = evs[f.ei++];
+        if (e.sfx) audio.sfx(e.sfx);
+        if (e.sfx2) audio.sfx(e.sfx2);
+        if (e.shake) shake = Math.max(shake, e.shake);
+        if (e.flash) { flash = 0.4; flashColor = e.flash; }
+        if (e.honk) p1.attack = { type: 'super', phase: 'active', t: 0, fx: true };
+        if (e.pop) { spawnGore(f, p2, f.kind); spawnHit(parts, p2.x, GROUND - p2.h * 0.5, true, false, 'super'); hitstop = 0.12; hitVictim = null; }
+        if (e.word) parts.push({ type: 'word', text: e.word, x: f.kind === 'snack' ? p2.x + 40 : p2.x, y: GROUND - p2.h - 40, vx: 0, vy: -50, life: 1.2, t: 0, size: 58, color: e.word === '*burp*' ? '#ffb3c7' : '#ff2d55' });
+        if (e.burp) f.bits.push({ x: p2.x + 40, y: GROUND - 150, vx: 260, vy: -420, rot: 0, vr: 12, w: 30, h: 10, color: '#fff', bone: true });
+        if (e.done) {
+          f.doneT = f.t; p1.attack = null; p1.setState('victory');
+          spawnConfetti(parts, 50); audio.sfx('win'); showBanner('SILLYALITY!', '#ffd166');
+        }
+      }
+      stepGore(f, dt);
+      if (f.t > sillyByKind(f.kind).dur) endFinish();
       return;
     }
     // the sillyality itself
@@ -455,10 +480,48 @@ function FightScene(index) {
       spawnConfetti(parts, 90); spawnHit(parts, p2.x, GROUND - 60, true, false, 'super');
       audio.sfx('win'); flash = 0.4; flashColor = '#fff';
       showBanner('SILLYALITY!', '#ffd166');
+      f.doneT = f.t;
     }
-    if (f.t > 4.4) endFinish();
+    if (f.t > sillyByKind('gift').dur) endFinish();
   }
-  const SILLY_LINES = { doomscroll: 'Factory reset. Gift-wrapped.', barry: 'Order up: one gift-wrapped Barry.', professor: 'Graded, stamped and gift-wrapped.', dreamless: 'Discharged. With a bow on top.' };
+
+  // Every fighter's ultimate turns into a short cinematic once it connects (see finishers.js).
+  function startSuperSeq(attacker, target) {
+    superSeq = createSuperSeq(attacker, target);
+    superFx = null; match.paused = true; match.world.projectiles = [];
+    target.attack = null; target.setState('hitstun'); target.stun = 9;
+  }
+  function updateSuperSeq(dt) {
+    const s = superSeq, A = s.attacker, D = s.target, u = ULTIMATES[A.id] || ULTIMATES.goose;
+    A.anim += dt; D.anim += dt;
+    const side = D === p2 ? 0 : 1;
+    for (const bt of stepSuperSeq(s, dt)) {
+      if (bt.sfx) audio.sfx(bt.sfx);
+      if (bt.shake) shake = Math.max(shake, bt.shake);
+      if (!bt.dmg) continue;
+      D.hp = Math.max(0, D.hp - bt.dmg * (A.dmgMul || 1));
+      D.flash = 0.12;
+      combo[side].n++; combo[side].t = 0;
+      if (A === p1) stats.hits++;
+      const hx = D.x + (Math.random() - 0.5) * 40, hy = GROUND - D.y - D.h * (0.35 + Math.random() * 0.4);
+      spawnHit(parts, hx, hy, !!bt.final, false, 'super');
+      if (!bt.sfx) audio.sfx(bt.final ? 'heavyhit' : 'hit');
+      hitstop = bt.final ? 0.14 : 0.035; hitVictim = D;
+      if (bt.word) parts.push({ type: 'word', text: bt.word, x: D.x, y: GROUND - D.y - D.h - 30, vx: 0, vy: -50, life: bt.final ? 1.4 : 0.8, t: 0, size: bt.final ? 54 : 34, color: bt.final ? u.c1 : '#ffd166' });
+      if (bt.final) { flash = 0.35; flashColor = u.c2; if (A === p1) spawnConfetti(parts, 30); }
+    }
+    if (!s.done) return;
+    superSeq = null; match.paused = false;
+    A.attack = null; A.setState('idle');
+    const dir = D.x >= A.x ? 1 : -1;
+    D.stun = 0.9; D.vx = dir * 520;
+    if (D.hp <= 0) { D.setState('ko'); D.vy = 420; D.y = Math.max(D.y, 1); }
+    else {
+      D.setState('hitstun'); D.vy = 380; D.y = Math.max(D.y, 1); D.launched = true;
+      if (u.effect) applyEffect(match.world, D, u.effect);
+    }
+    slowmo = 0.35;
+  }
 
   match.interceptKO = () => {
     if (!isNathan) {
@@ -543,7 +606,7 @@ function FightScene(index) {
   }
 
   return {
-    get dbg() { return { p1, p2, match }; },
+    get dbg() { return { p1, p2, match, finish, superSeq }; },
     enter() { setFighting(true); audio.playMusic(STAGE_MUSIC[opp.stage]); },
     exit() { setFighting(false); },
     tap(x, y) {
@@ -587,6 +650,7 @@ function FightScene(index) {
       if (finish) { updateFinish(dt, b); return; }
       if (climax) { updateClimax(dt, b); return; }
       if (finisher) { updateFinisher(dt, b); return; }
+      if (superSeq) { updateSuperSeq(dt); return; }
 
       // Super move: freeze for a cut-in, then a giant honk beam, then slow motion on impact.
       if (superFx) {
@@ -616,11 +680,13 @@ function FightScene(index) {
       for (const e of evs) {
         if ((e.type === 'hit' || e.type === 'block') && e.kind === 'super') {
           const u = ULTIMATES[e.attacker.id] || ULTIMATES.goose;
-          slowmo = e.type === 'hit' ? 0.55 : 0.2; shake = 1; flash = 0.35; flashColor = u.c2;
+          shake = 1; flash = 0.35; flashColor = u.c2;
+          // a clean hit starts this fighter's own cinematic; a blocked one only chips
+          if (e.type === 'hit' && e.defender.alive) startSuperSeq(e.attacker, e.defender);
+          else slowmo = 0.2;
           if (e.attacker === p1) spawnConfetti(parts, 50);
           for (let k = 0; k < 14; k++) parts.push({ type: 'word', text: u.glyphs[k % u.glyphs.length], x: e.x + (Math.random() - 0.5) * 80, y: GROUND - e.y - 40, vx: (Math.random() - 0.5) * 500, vy: -200 - Math.random() * 300, life: 1, t: 0, size: 26, color: u.c1 });
-          parts.push({ type: 'word', text: u.hitWord, x: e.x, y: GROUND - e.y - 60, vx: 0, vy: -40, life: 1.4, t: 0, size: 54, color: u.c1 });
-          if (e.type === 'hit' && u.effect) applyEffect(match.world, e.defender, u.effect);
+          if (e.type === 'block') parts.push({ type: 'word', text: 'BLOCKED!', x: e.x, y: GROUND - e.y - 60, vx: 0, vy: -40, life: 1.2, t: 0, size: 44, color: u.c1 });
         }
         if (e.type === 'fight') { showBanner(isNathan ? 'FINAL ROUND' : 'FIGHT!'); audio.sfx('honk'); }
         if (e.type === 'hit' || e.type === 'block') {
@@ -743,9 +809,12 @@ function FightScene(index) {
         }
       });
       const order = p1.attack ? [p2, p1] : [p1, p2];
-      if (finish && finish.state === 'silly' && !wrapped) { c.fillStyle = `rgba(20,5,30,${Math.min(0.55, finish.t)})`; c.fillRect(-50, -50, 1060, 640); }
+      if (finish && finish.state === 'silly' && !wrapped) { const fade = finish.doneT ? Math.max(0, 1 - (finish.t - finish.doneT) * 2) : 1; c.fillStyle = `rgba(20,5,30,${Math.min(0.55, finish.t) * fade})`; c.fillRect(-50, -50, 1060, 640); }
+      if (superSeq) { const u = ULTIMATES[superSeq.attacker.id] || ULTIMATES.goose; const k = Math.min(1, superSeq.t * 5, (superSeq.dur - superSeq.t) * 4); c.fillStyle = `rgba(15,5,25,${0.5 * k})`; c.fillRect(-50, -50, 1060, 640); c.fillStyle = `rgba(${u.rgb},${0.12 * k})`; c.fillRect(-50, -50, 1060, 640); }
       for (const f of order) {
         if (f === p2 && wrapped) { drawGift(c, p2.x, finish ? finish.t - 1.6 : 9, T); continue; }
+        if (f === p2 && remains) { drawSillyality(c, remains, p2, T); continue; }
+        if (f === p2 && finish && finish.state === 'silly' && finish.kind !== 'gift') { drawSillyality(c, finish, p2, T); continue; }
         if (f === p2 && finish && finish.state === 'silly') {
           const k = Math.max(0, Math.min(1, (finish.t - 0.7) / 0.9));
           c.save(); const s2 = 1 - k * 0.5; c.translate(p2.x, GROUND - 60); c.rotate(k * k * 12); c.scale(s2, s2); c.translate(-p2.x, -GROUND + 60);
@@ -768,6 +837,7 @@ function FightScene(index) {
         if (finisher.t < 1.5) outlined(c, 'HOOOOONK!', p1.x + 140 + finisher.t * 200, GROUND - 330, 54, '#fff', '#ff2d7a', 'center', 10);
       }
       if (superFx && superFx.phase === 'beam') drawSuperBeam(c);
+      if (superSeq) drawSuperSeq(c, superSeq, T);
       drawParts(c, parts);
       for (const bb of bubbles) {
         if (bb.who === 'p1') bubble(c, p1.x, GROUND - p1.y - p1.h - 10, bb.text, '#fff');
@@ -787,16 +857,26 @@ function FightScene(index) {
       if (climax) drawClimax(c);
       if (finish && finish.state === 'prompt' && finish.t > 1.2) {
         const pulse = 1 + Math.sin(T * 9) * 0.04;
-        c.save(); c.translate(480, 150); c.scale(pulse, pulse); outlined(c, 'FINISH THEM!', 0, 0, 56, '#ff2d55', '#2a1f2d', 'center', 11); c.restore();
+        c.save(); c.translate(480, 135); c.scale(pulse, pulse); outlined(c, 'FINISH THEM!', 0, 0, 56, '#ff2d55', '#2a1f2d', 'center', 11); c.restore();
       }
       if (finish && finish.state === 'prompt' && finish.t > 0.4) {
-        c.globalAlpha = 0.65 + Math.sin(T * 8) * 0.35;
-        outlined(c, isTouch() ? '▼  ▶  HONK  =  SILLYALITY' : '↓  →  HONK  =  SILLYALITY', 480, 200, 28, '#ffd166', '#2a1f2d', 'center', 8);
+        c.globalAlpha = Math.min(1, (finish.t - 0.4) * 4);
+        rr(c, 150, 172, 660, 76, 16); c.fillStyle = 'rgba(20,10,30,0.72)'; c.fill();
+        SILLYALITIES.forEach((sl, i) => {
+          const x0 = i % 2 ? 498 : 172, y = 201 + Math.floor(i / 2) * 32;
+          outlined(c, sl.name, x0, y, 15, '#fff', '#2a1f2d', 'left', 4);
+          outlined(c, isTouch() ? sl.touch : sl.keys, x0 + 290, y + 1, 21, '#ffd166', '#2a1f2d', 'right', 6);
+        });
         c.globalAlpha = 1;
       }
-      if (finish && wrapped) {
-        const k = Math.min(1, (finish.t - 1.8) * 3);
-        if (k > 0) { c.globalAlpha = k; outlined(c, SILLY_LINES[opp.id] || 'Gift-wrapped.', 480, 335, 28, '#fff', '#ff2d7a', 'center', 8); c.globalAlpha = 1; }
+      if (finish && finish.doneT) {
+        const k = Math.min(1, (finish.t - finish.doneT - 1.15) * 4); // after the SILLYALITY! banner
+        if (k > 0) {
+          c.globalAlpha = k; outlined(c, sillyByKind(finish.kind).name, 480, 300, 24, '#ffd166', '#2a1f2d', 'center', 7);
+          outlined(c, sillyLine(finish.kind, opp.id), 480, 338, 28, '#fff', '#ff2d7a', 'center', 8);
+          if (finish.kind !== 'gift') outlined(c, "* it's ketchup. probably.", 480, 366, 15, '#fff', '#2a1f2d', 'center', 4);
+          c.globalAlpha = 1;
+        }
       }
       if (finisher && !finisher.done && finisher.t > 0.6) {
         c.globalAlpha = 0.6 + Math.sin(T * 8) * 0.4;
@@ -811,6 +891,7 @@ function FightScene(index) {
     let tx = (p1.x + p2.x) / 2, ty = 284 - Math.min(40, Math.max(p1.y, p2.y) * 0.2);
     let tz = 1 + 0.08 * Math.max(0, Math.min(1, (560 - Math.abs(p1.x - p2.x)) / 380));
     if (superFx && superFx.phase !== 'cutin') { tz = 1.12; tx = superFx.who.x + superFx.who.facing * 120; }
+    if (superSeq) { tz = 1.16; tx = (superSeq.target.x * 2 + superSeq.attacker.x) / 3; ty = 262; }
     if (match.phase === 'ko' && match.phaseT < 1.4) { const loser = match.roundWinner === 'p1' ? p2 : p1; tz = 1.12; tx = loser.x; }
     if (climax || finisher || match.phase === 'over') { tz = 1; tx = 480; ty = 270; }
     const k = 1 - Math.exp(-dt * (climax || finisher ? 10 : 4));
@@ -1008,7 +1089,7 @@ function RewardScene(index, stats) {
       }
       c.font = font(20); c.fillStyle = '#2a1f2d'; c.textAlign = 'center';
       c.fillText(`Honks: ${stats.honks}     Hits landed: ${stats.hits}     Pamela attacks: ${stats.pamela || 0}`, 480, 370);
-      c.fillText(`Times you got stunned: ${stats.stuns}` + (stats.silly ? '     SILLYALITY: yes!' : ''), 480, 398);
+      c.fillText(`Times you got stunned: ${stats.stuns}` + (stats.silly ? `     SILLYALITY: ${stats.silly}` : ''), 480, 398);
       c.globalAlpha = t > 0.8 ? 0.6 + Math.sin(T * 4) * 0.4 : 0;
       c.fillText(isTouch() ? 'Tap to continue' : 'Press PECK to continue', 480, 450);
       c.globalAlpha = 1;

@@ -49,15 +49,15 @@ test('special fires a honk projectile that hits from range for 9', () => {
   assert.equal(b.hp, 91);
 });
 
-test('super needs full meter, consumes it and does 25', () => {
+test('super needs full meter, consumes it and does 10 on contact', () => {
   const [a, b] = pair(); const w = createWorld();
   run(w, a, b, btn({ heavy: true, special: true, pressed: { special: true } }));
   assert.notEqual(b.hp, 75);
   const [c, d] = pair(); const w2 = createWorld();
   c.meter = 100;
   run(w2, c, d, btn({ heavy: true, special: true, pressed: { special: true } }), 90);
-  assert.equal(d.hp, 75);
-  assert.equal(c.meter, 25 * 1.5); // consumed, then refilled by the hit
+  assert.equal(d.hp, 90);
+  assert.equal(c.meter, 10 * 1.5); // consumed, then refilled by the hit
 });
 
 test('damage multiplier and silly mode scale damage', () => {

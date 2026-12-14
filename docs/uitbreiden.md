@@ -31,3 +31,15 @@ Korte gids voor de volgende fase (nieuwe vijanden, bosses en moves).
 - Nieuw voor iedereen: sweep (← + SLAP, laag), Honk Slam (→ + SLAP, overhead), worp (BLOCK + PECK, onblokbaar), breaker (→ + BLOCK tijdens een combo, ½ meter), amplified HONK (BLOCK + HONK, ¼ meter). Laag blokken = ↓ + BLOCK. In `ATTACKS` betekent `hits: 'low'` dat je laag moet blokken en `hits: 'overhead'` dat je hoog moet blokken.
 - Pamela (`PAMELA_MOVES` in `fighter.js`, logica in `updateAssists` in `combat.js`, tekening in `drawPamela` in `art.js`): niets = pounce, ↑ = val uit de lucht (stun), ↓ = haarbal (vertraagt), ← = dutje (houdt projectielen tegen).
 - FINISH THEM: bij de beslissende K.O. tegen een gewone vijand geeft ↓ → HONK een SILLYALITY (vijand wordt cadeau ingepakt). Teksten per vijand in `SILLY_LINES` in `main.js`. Niet bij Toerna en Nathan (Nathan heeft zijn eigen finale).
+
+## 14 dec: supers als cinematic + meerdere Sillyalities (js/finishers.js)
+
+- **Supers**: raakt een ultimate, dan pauzeert het gevecht en speelt een korte cinematic per personage
+  (`SUPER_SEQS` in `js/finishers.js`). Elke "beat" kan een effect starten (`fx.kind`: rain, slashes,
+  feathers, beam, notifs, vortex, bucket, splash, quake, stamp, bolt, flatline, fog, implode, pillars)
+  en schade doen (`dmg`). De laatste beat heeft `final: true` (knockback + het effect uit `ULTIMATES`).
+  De klap zelf doet `ATTACKS.super.dmg` (10), de beats samen ±16. Nieuwe vijand = één entry erbij.
+- **Sillyalities**: `SILLYALITIES` (naam, invoer, duur), `SILLY_EVENTS` (tijdlijn) en
+  `drawSillyality()` (tekenwerk). Invoerletters: D/U = omlaag/omhoog, F/B = naar/van de vijand,
+  L/H/S/A = PECK/SLAP/HONK/PAMELA. Ketchup-gore via `spawnGore`/`stepGore`/`drawGore`.
+- Tests: `tests/finishers.test.mjs`.

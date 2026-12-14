@@ -20,7 +20,7 @@ export const ATTACKS = {
   sweep: { startup: 0.13, active: 0.1, recovery: 0.36, dmg: 9, range: 108, yLow: 0, yHigh: 36, kb: 120, stun: 0.6, hits: 'low', launch: 380 },
   overhead: { startup: 0.27, active: 0.1, recovery: 0.3, dmg: 13, range: 94, yLow: 10, yHigh: 160, kb: 260, stun: 0.55, hits: 'overhead' },
   throw: { startup: 0.06, active: 0.08, recovery: 0.42, dmg: 12, range: 62, yLow: 0, yHigh: 130, kb: 0, stun: 0.8, throw: true },
-  super: { startup: 0.35, active: 0.3, recovery: 0.45, dmg: 25, range: 470, yLow: 0, yHigh: 170, kb: 720, stun: 1.0 },
+  super: { startup: 0.35, active: 0.3, recovery: 0.45, dmg: 10, range: 470, yLow: 0, yHigh: 170, kb: 720, stun: 1.0 },
   sillyality: { startup: 0.6, active: 0.6, recovery: 1.2, dmg: 999, range: 400, yLow: -50, yHigh: 300, kb: 1400, stun: 3 },
 };
 
